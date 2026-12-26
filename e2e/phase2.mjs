@@ -98,7 +98,6 @@ try {
   if (lineAmounts.length !== 5) throw new Error(`Expected 5 budget lines, got ${lineAmounts.length}`);
   step("budget totals, per-person, lines and within-budget status consistent");
 
-  const errorsBeforeNegatives = [...errors];
   // Budget warning can be triggered: not via UI yet (edit comes later) - check API validation error path
   const badApi = await page.evaluate(async () => {
     const res = await fetch("/api/generate-trip", {

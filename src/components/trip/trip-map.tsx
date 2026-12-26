@@ -40,7 +40,7 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
   const approximateCount = places.filter((place) => place.approximate).length;
 
   return (
-    <Card className="overflow-hidden rounded-2xl border border-border/80" data-testid="trip-map-card">
+    <Card className="overflow-hidden rounded-2xl border border-border/80 print:hidden" data-testid="trip-map-card">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
         <CardTitle className="flex items-center gap-2 text-lg">
           <MapIcon className="size-4 text-primary" aria-hidden="true" />

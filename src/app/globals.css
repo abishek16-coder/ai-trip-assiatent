@@ -322,9 +322,8 @@
     --ring: #1f4d44;
   }
 
-  header,
-  footer,
-  nav,
+  /* Site chrome uses print:hidden / data-print="hide" itself — never hide
+     every <header>, because trip pages keep their title inside a <header>. */
   [data-print="hide"] {
     display: none !important;
   }
