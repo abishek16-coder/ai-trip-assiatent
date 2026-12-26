@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  CalendarCheck,
   CalendarDays,
   Copy,
   FlaskConical,
@@ -20,6 +21,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { BookingDialog } from "@/components/trip/booking-dialog";
 import { BudgetCard } from "@/components/trip/budget-card";
 import { DeleteTripDialog } from "@/components/trip/delete-trip-dialog";
 import { EditTripDialog } from "@/components/trip/edit-trip-dialog";
@@ -56,6 +58,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const busy = regeneratingDay !== null || duplicating;
 
@@ -318,6 +321,37 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
           ) : null}
         </div>
 
+        {/* Booking request call-to-action */}
+        <div
+          className="mt-5 flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 print:hidden"
+          data-testid="booking-cta"
+        >
+          <div className="flex items-start gap-3">
+            <span
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
+              aria-hidden="true"
+            >
+              <CalendarCheck className="size-5" />
+            </span>
+            <div>
+              <p className="font-heading text-lg font-semibold leading-snug">Like this plan? Send a booking request.</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                Request only — not a confirmed booking and no payment is taken. You get a reference ID, and the travel
+                desk replies to you directly.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="lg"
+            className="h-11 shrink-0 px-5"
+            onClick={() => setBookingOpen(true)}
+            data-testid="open-booking"
+          >
+            <CalendarCheck aria-hidden="true" /> Request booking
+          </Button>
+        </div>
+
         {/* Map */}
         <section className="mt-6" aria-label="Map of stops">
           <TripMap
@@ -414,6 +448,33 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
           onClose={() => setSharing(false)}
           onShareChange={(patch) => {
             setTrip((current) => ({ ...current, ...patch }));
+          }}
+        />
+      ) : null}
+
+      {bookingOpen ? (
+        <BookingDialog
+          trip={trip}
+          onClose={() => setBookingOpen(false)}
+          onBooked={(booking, emailWarning) => {
+            const emailFailed =
+              booking.status === "email_failed" || booking.emailStatus === "failed" || Boolean(emailWarning);
+            if (emailFailed) {
+              setNotice({
+                kind: "error",
+                text: `Booking request ${booking.referenceId} was saved, but the notification email could not be sent automatically. Keep this reference ID and contact the travel desk directly.`,
+              });
+            } else if (booking.emailStatus === "mock") {
+              setNotice({
+                kind: "success",
+                text: `Booking request ${booking.referenceId} saved (demo mode: the notification email was logged on the server, not sent). Request only — not a confirmed booking or payment.`,
+              });
+            } else {
+              setNotice({
+                kind: "success",
+                text: `Booking request ${booking.referenceId} sent to the travel desk. Request only — not a confirmed booking or payment.`,
+              });
+            }
           }}
         />
       ) : null}
