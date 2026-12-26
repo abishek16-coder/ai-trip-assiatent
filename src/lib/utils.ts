@@ -47,6 +47,14 @@ export function pluralize(count: number, singular: string, plural = `${singular}
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+/** Only allow same-site relative paths as a post-login destination. */
+export function safeNextPath(raw: string | null | undefined, fallback = "/trips"): string {
+  if (!raw) return fallback;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return fallback;
+  if (raw.startsWith("/login") || raw.startsWith("/api/")) return fallback;
+  return raw;
+}
+
 /** Convert an arbitrary string into a URL-safe slug. */
 export function slugify(value: string): string {
   return value

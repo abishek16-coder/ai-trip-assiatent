@@ -270,7 +270,7 @@ export type BookingRequest = z.infer<typeof bookingRequestSchema>;
 export const bookingStatusSchema = z.enum(["new", "email_failed"]);
 export type BookingStatus = z.infer<typeof bookingStatusSchema>;
 
-export const emailStatusSchema = z.enum(["sent", "mock", "failed"]);
+export const emailStatusSchema = z.enum(["pending", "sent", "mock", "failed"]);
 export type EmailStatus = z.infer<typeof emailStatusSchema>;
 
 export const bookingSchema = z.object({

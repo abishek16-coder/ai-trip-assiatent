@@ -124,8 +124,11 @@ export function getRuntimeConfig(): RuntimeConfig {
   const emailMode: "gmail" | "mock" = forcedMock || !gmailUser || !gmailAppPassword || !ownerEmail ? "mock" : "gmail";
 
   const appUrl = (readEnv("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
+  // Nominatim asks for a User-Agent that identifies the application. Avoid
+  // placeholder emails like example.com in the default (they get blocked) —
+  // set NOMINATIM_USER_AGENT with your real contact in production.
   const nominatimUserAgent =
-    readEnv("NOMINATIM_USER_AGENT") ?? `Roamwise-AI-Trip-Planner/1.0 (${ownerEmail ?? "local development"})`;
+    readEnv("NOMINATIM_USER_AGENT") ?? "Roamwise-AI-Trip-Planner/1.0 (self-hosted; set NOMINATIM_USER_AGENT)";
 
   return {
     mock,
