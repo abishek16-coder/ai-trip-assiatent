@@ -40,3 +40,9 @@ yarn-error.log*
 /blob-report/
 /playwright/.cache/
 /e2e/.auth/
+
+# firebase cli
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

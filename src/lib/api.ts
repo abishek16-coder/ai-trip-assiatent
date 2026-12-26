@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRuntimeConfig } from "./env";
 
 /**
  * Request/response helpers shared by API route handlers.
@@ -45,6 +46,23 @@ export async function parseJsonBody(request: Request, maxBytes = 64 * 1024): Pro
 }
 
 export { firstZodMessage, zodFieldErrors } from "./zod-errors";
+
+/**
+ * Canonical public origin used in share links. Prefers a non-local
+ * NEXT_PUBLIC_APP_URL (set it to your Vercel domain); otherwise derives the
+ * origin from the incoming request headers.
+ */
+export function getPublicOrigin(request: Request): string {
+  const { appUrl } = getRuntimeConfig();
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isLocalHost = !host || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+  const proto = forwardedProto || (isLocalHost ? "http" : "https");
+  const requestOrigin = host ? `${proto}://${host}` : new URL(request.url).origin;
+  const appIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(appUrl);
+  return (appIsLocal ? requestOrigin : appUrl).replace(/\/+$/, "");
+}
 
 /** Best-effort client IP from proxy headers (Vercel sets x-forwarded-for). */
 export function getClientIp(request: Request): string {

@@ -36,19 +36,60 @@ export type PublicTrip = {
   createdAt: string;
 };
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Builds the public, read-only view of a trip for a share link.
+ *
+ * Strips everything that identifies the traveller or the saved record:
+ * owner uid, trip id, starting city, cuisine notes, food/stay/transport/travel
+ * preferences, share token and timestamps beyond `createdAt`.
+ *
+ * Budget notes are removed because AI-written notes can mention the starting
+ * city. As defence in depth for live AI output, any remaining mention of the
+ * starting city in free text is replaced with "your starting city" (skipped
+ * when the destination itself contains the starting-city text).
+ */
 export function toPublicTrip(trip: Trip): PublicTrip {
+  const startCity = trip.input.startCity.trim();
+  const destination = trip.input.destination.trim();
+  const scrubStartCity =
+    startCity.length >= 2 && !destination.toLowerCase().includes(startCity.toLowerCase());
+  const pattern = scrubStartCity ? new RegExp(escapeRegExp(startCity), "gi") : null;
+  const scrub = (text: string) => (pattern ? text.replace(pattern, "your starting city") : text);
+
   return {
-    title: trip.title,
-    summary: trip.summary,
+    title: scrub(trip.title),
+    summary: scrub(trip.summary),
     source: trip.source,
     destination: trip.input.destination,
     startDate: trip.input.startDate,
     endDate: trip.input.endDate,
     travellers: trip.input.travellers,
-    days: trip.days,
-    budget: trip.budget,
-    places: trip.places,
-    skippedPlaces: trip.skippedPlaces,
+    days: trip.days.map((day) => ({
+      ...day,
+      title: scrub(day.title),
+      summary: scrub(day.summary),
+      activities: day.activities.map((activity) => ({
+        ...activity,
+        name: scrub(activity.name),
+        description: scrub(activity.description),
+        travelMethod: scrub(activity.travelMethod),
+        tip: scrub(activity.tip),
+      })),
+    })),
+    budget: {
+      ...trip.budget,
+      lines: trip.budget.lines.map((line) => ({ ...line, note: "" })),
+    },
+    places: trip.places.map((place) => ({
+      ...place,
+      name: scrub(place.name),
+      displayName: scrub(place.displayName),
+    })),
+    skippedPlaces: trip.skippedPlaces.map((place) => ({ ...place, name: scrub(place.name) })),
     createdAt: trip.createdAt,
   };
 }

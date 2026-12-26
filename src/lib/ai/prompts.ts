@@ -40,6 +40,7 @@ const SHARED_RULES = [
   "Activity estimatedCost covers tickets, entries or experiences only (0 for free walks and self-guided wandering). Keep descriptions 1–2 sentences and tips short and practical.",
   "Do NOT output totals, per-person costs, ratings, star ratings, review scores, hotel availability or booking links. Never claim a price or opening time is confirmed.",
   "Activities must have distinct names (no repeats across days). Respect the food preference, food notes, travel type, interests, stay preference and transport preference.",
+  "Do NOT repeat the traveller's starting city, email address, food notes or other personal details in the title, summary, day titles, activity names, descriptions, tips or budget notes — a plan can be shared publicly without them.",
 ].join("\n");
 
 export function buildTripPrompt(input: TripInput): string {

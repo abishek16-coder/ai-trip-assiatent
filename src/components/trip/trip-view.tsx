@@ -2,19 +2,28 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
+  Copy,
   FlaskConical,
   Info,
+  Link2,
   LoaderCircle,
   MapPin,
+  Pencil,
   Printer,
   RefreshCw,
+  Share2,
   Sparkles,
+  Trash2,
   Users,
 } from "lucide-react";
 import { BudgetCard } from "@/components/trip/budget-card";
+import { DeleteTripDialog } from "@/components/trip/delete-trip-dialog";
+import { EditTripDialog } from "@/components/trip/edit-trip-dialog";
+import { ShareDialog } from "@/components/trip/share-dialog";
 import { TripDays } from "@/components/trip/trip-days";
 import { TripMap } from "@/components/trip/trip-map";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +38,7 @@ import {
   TRANSPORT_PREFERENCE_LABELS,
   TRAVEL_TYPE_LABELS,
 } from "@/lib/options";
-import type { Trip } from "@/lib/schemas";
+import { tripSchema, type Trip } from "@/lib/schemas";
 import { formatInr } from "@/lib/utils";
 
 type Notice = { kind: "success" | "error" | "info"; text: string };
@@ -40,9 +49,46 @@ type Notice = { kind: "success" | "error" | "info"; text: string };
  */
 export function TripView({ initialTrip }: { initialTrip: Trip }) {
   const { authedFetch } = useAuth();
+  const router = useRouter();
   const [trip, setTrip] = useState<Trip>(initialTrip);
   const [regeneratingDay, setRegeneratingDay] = useState<number | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const busy = regeneratingDay !== null || duplicating;
+
+  async function duplicateTrip() {
+    if (busy) return;
+    setDuplicating(true);
+    setNotice(null);
+    try {
+      const response = await authedFetch(`/api/trips/${encodeURIComponent(trip.id)}/duplicate`, { method: "POST" });
+      const payload = (await response.json().catch(() => null)) as { trip?: unknown; error?: string } | null;
+
+      if (response.status === 401) {
+        setNotice({ kind: "error", text: "Your session has expired. Please sign in again to duplicate this trip." });
+        return;
+      }
+      if (response.status === 404) {
+        setNotice({ kind: "error", text: "This trip no longer exists. It may have been deleted in another tab." });
+        return;
+      }
+      const parsed = payload?.trip ? tripSchema.safeParse(payload.trip) : null;
+      if (!response.ok || !parsed?.success) {
+        if (parsed && !parsed.success) console.error("[trip] duplicate returned invalid trip", parsed.error.issues[0]);
+        setNotice({ kind: "error", text: payload?.error ?? "Could not duplicate this trip right now. Please try again." });
+        return;
+      }
+      router.push(`/trips/${parsed.data.id}`);
+    } catch (error) {
+      console.error("[trip] duplicate failed", error);
+      setNotice({ kind: "error", text: "Network error — check your connection and try again." });
+    } finally {
+      setDuplicating(false);
+    }
+  }
 
   const isSample = trip.source === "mock";
   const totalDays = trip.days.length;
@@ -98,7 +144,52 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
               <ArrowLeft aria-hidden="true" /> All my trips
             </Link>
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3"
+              onClick={() => setEditing(true)}
+              disabled={busy}
+              data-testid="edit-trip-open"
+            >
+              <Pencil aria-hidden="true" /> Edit
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3"
+              onClick={() => void duplicateTrip()}
+              disabled={busy}
+              data-testid="duplicate-trip"
+            >
+              {duplicating ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {duplicating ? "Duplicating…" : "Duplicate"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3"
+              onClick={() => setSharing(true)}
+              disabled={busy}
+              data-testid="share-trip-open"
+            >
+              <Share2 aria-hidden="true" /> Share
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setDeleting(true)}
+              disabled={busy}
+              data-testid="delete-trip-open"
+            >
+              <Trash2 aria-hidden="true" /> Delete
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -124,9 +215,21 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
                 <Sparkles aria-hidden="true" /> AI itinerary
               </Badge>
             )}
+            {trip.shareToken ? (
+              <button
+                type="button"
+                onClick={() => setSharing(true)}
+                className="inline-flex h-auto items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                data-testid="share-active-badge"
+                title="Manage share link"
+              >
+                <Link2 className="size-3.5 text-primary" aria-hidden="true" /> Share link active
+              </button>
+            ) : null}
             <Badge
               variant={trip.budget.withinBudget ? "secondary" : "destructive"}
               className="h-auto px-2.5 py-1 text-xs font-medium"
+              data-testid="trip-budget-badge"
             >
               {trip.budget.withinBudget
                 ? `Within budget · ${formatInr(trip.budget.remaining)} spare`
@@ -287,6 +390,46 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
           </aside>
         </div>
       </div>
+
+      {editing ? (
+        <EditTripDialog
+          trip={trip}
+          onClose={() => setEditing(false)}
+          onSaved={(updated) => {
+            setTrip(updated);
+            setEditing(false);
+            setNotice({
+              kind: "success",
+              text: `Changes saved. Budget totals were recalculated for ${updated.input.travellers} traveller${
+                updated.input.travellers === 1 ? "" : "s"
+              }.`,
+            });
+          }}
+        />
+      ) : null}
+
+      {sharing ? (
+        <ShareDialog
+          trip={trip}
+          onClose={() => setSharing(false)}
+          onShareChange={(patch) => {
+            setTrip((current) => ({ ...current, ...patch }));
+          }}
+        />
+      ) : null}
+
+      {deleting ? (
+        <DeleteTripDialog
+          trip={{ id: trip.id, title: trip.title }}
+          hasShareLink={Boolean(trip.shareToken)}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => {
+            setDeleting(false);
+            router.push("/trips");
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
