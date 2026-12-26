@@ -273,6 +273,15 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
+.roam-pin-approx {
+  border-style: dashed;
+}
+
+.roam-pin-wrapper {
+  background: transparent;
+  border: 0;
+}
+
 /* ----------------------------- Print / PDF --------------------------------- */
 
 @media print {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BudgetCard } from "@/components/trip/budget-card";
 import { TripDays } from "@/components/trip/trip-days";
+import { TripMap } from "@/components/trip/trip-map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,6 +46,16 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
 
   const isSample = trip.source === "mock";
   const totalDays = trip.days.length;
+
+  const activityInfo = useMemo(() => {
+    const info: Record<string, { time: string; cost: number }> = {};
+    for (const day of trip.days) {
+      day.activities.forEach((activity, index) => {
+        info[`${day.day}:${index}`] = { time: activity.time, cost: activity.estimatedCost };
+      });
+    }
+    return info;
+  }, [trip.days]);
 
   async function regenerateDay(dayNumber: number) {
     if (regeneratingDay !== null) return;
@@ -203,6 +214,18 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
             </div>
           ) : null}
         </div>
+
+        {/* Map */}
+        <section className="mt-6" aria-label="Map of stops">
+          <TripMap
+            places={trip.places}
+            skippedPlaces={trip.skippedPlaces}
+            destination={trip.input.destination}
+            startDate={trip.input.startDate}
+            source={trip.source}
+            activityInfo={activityInfo}
+          />
+        </section>
 
         {/* Body */}
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">

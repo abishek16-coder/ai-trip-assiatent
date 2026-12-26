@@ -52,3 +52,20 @@ export function toPublicTrip(trip: Trip): PublicTrip {
     createdAt: trip.createdAt,
   };
 }
+
+export const SKIPPED_REASON_NOT_FOUND = "Not found on OpenStreetMap";
+export const SKIPPED_REASON_UNAVAILABLE = "Geocoding service unavailable";
+
+/** Summary sentence used in the UI when some stops could not be geocoded. */
+export function describeSkippedPlaces(skipped: SkippedPlace[]): string | null {
+  if (skipped.length === 0) return null;
+  const unavailable = skipped.filter((place) => place.reason !== SKIPPED_REASON_NOT_FOUND).length;
+  const notFound = skipped.length - unavailable;
+  const parts: string[] = [];
+  if (notFound > 0) parts.push(`${notFound} place${notFound === 1 ? "" : "s"} could not be found on OpenStreetMap`);
+  if (unavailable > 0)
+    parts.push(
+      `${unavailable} place${unavailable === 1 ? "" : "s"} could not be checked because the geocoding service was unavailable`,
+    );
+  return `${parts.join(" and ")} — ${skipped.length === 1 ? "it is" : "they are"} left off the map.`;
+}

@@ -1,4 +1,5 @@
 import { getRuntimeConfig } from "./env";
+import { SKIPPED_REASON_NOT_FOUND, SKIPPED_REASON_UNAVAILABLE } from "./public-trip";
 import type { Place, SkippedPlace, TripDay, TripSource } from "./schemas";
 
 /**
@@ -242,7 +243,7 @@ export async function geocodeTripDays(
           day: day.day,
           activityIndex,
           name: activity.name,
-          reason: outcome.status === "not_found" ? "Not found on OpenStreetMap" : "Geocoding service unavailable",
+          reason: outcome.status === "not_found" ? SKIPPED_REASON_NOT_FOUND : SKIPPED_REASON_UNAVAILABLE,
         });
       }
     }
@@ -269,13 +270,4 @@ export function mergeDayGeocoding(
   };
 }
 
-/** Summary sentence used in the UI when some stops could not be geocoded. */
-export function describeSkippedPlaces(skipped: SkippedPlace[]): string | null {
-  if (skipped.length === 0) return null;
-  const unavailable = skipped.filter((place) => place.reason !== "Not found on OpenStreetMap").length;
-  const notFound = skipped.length - unavailable;
-  const parts: string[] = [];
-  if (notFound > 0) parts.push(`${notFound} place${notFound === 1 ? "" : "s"} could not be found on OpenStreetMap`);
-  if (unavailable > 0) parts.push(`${unavailable} place${unavailable === 1 ? "" : "s"} could not be checked because the geocoding service was unavailable`);
-  return `${parts.join(" and ")} — ${skipped.length === 1 ? "it is" : "they are"} left off the map.`;
-}
+
