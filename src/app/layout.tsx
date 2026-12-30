@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+﻿import type { Metadata, Viewport } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -28,8 +28,8 @@ const playfair = Playfair_Display({
 
 export const metadata: Metadata = {
   title: {
-    default: "Payanam — Unga payanam, engal plan",
-    template: "%s · Payanam",
+    default: "Payanam â€” Unga payanam, engal plan",
+    template: "%s Â· Payanam",
   },
   description:
     "Unga payanam, engal plan. Turn your dates, budget and travel style into a day-by-day itinerary with a map and budget breakdown.",
@@ -81,3 +81,4 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     </html>
   );
 }
+
