@@ -24,10 +24,12 @@ import {
 import { BookingDialog } from "@/components/trip/booking-dialog";
 import { BudgetCard } from "@/components/trip/budget-card";
 import { DeleteTripDialog } from "@/components/trip/delete-trip-dialog";
+import { DestinationPhoto } from "@/components/trip/destination-photo";
 import { EditTripDialog } from "@/components/trip/edit-trip-dialog";
 import { ShareDialog } from "@/components/trip/share-dialog";
 import { TripDays } from "@/components/trip/trip-days";
 import { TripMap } from "@/components/trip/trip-map";
+import { TripWeather } from "@/components/trip/trip-weather";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +44,7 @@ import {
 } from "@/lib/options";
 import { tripSchema, type Trip } from "@/lib/schemas";
 import { formatInr } from "@/lib/utils";
+import type { TripWeather as TripWeatherData } from "@/lib/weather";
 
 type Notice = { kind: "success" | "error" | "info"; text: string };
 
@@ -49,7 +52,13 @@ type Notice = { kind: "success" | "error" | "info"; text: string };
  * Owner view of a saved trip: itinerary, budget, map (added in the next step),
  * regenerate-a-day and print. Edit/share/booking actions plug into the header.
  */
-export function TripView({ initialTrip }: { initialTrip: Trip }) {
+export function TripView({
+  initialTrip,
+  initialWeather = null,
+}: {
+  initialTrip: Trip;
+  initialWeather?: TripWeatherData | null;
+}) {
   const { authedFetch } = useAuth();
   const router = useRouter();
   const [trip, setTrip] = useState<Trip>(initialTrip);
@@ -138,8 +147,8 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
 
   return (
     <div className="relative flex-1">
-      <div className="dotted-grid pointer-events-none absolute inset-0 -z-10 opacity-40" aria-hidden="true" />
-      <div className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[360px] opacity-40" aria-hidden="true" />
+      <div className="container-page py-7 sm:py-10">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-8 px-2 text-muted-foreground">
@@ -207,10 +216,11 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
         </div>
 
         {/* Header */}
-        <header className="mt-4 flex flex-col gap-4">
+        <header className="mt-5 flex flex-col gap-4">
+          <DestinationPhoto destination={trip.input.destination} variant="banner" allowShuffle />
           <div className="flex flex-wrap items-center gap-2">
             {isSample ? (
-              <Badge variant="outline" className="h-auto gap-1.5 border-chart-2/50 bg-chart-2/10 px-2.5 py-1 text-xs font-medium text-foreground">
+              <Badge variant="outline" className="h-auto gap-1.5 border-accent/70 bg-amber-soft/60 px-2.5 py-1 text-xs font-medium text-foreground">
                 <FlaskConical aria-hidden="true" /> Sample itinerary · no AI key used
               </Badge>
             ) : (
@@ -222,7 +232,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
               <button
                 type="button"
                 onClick={() => setSharing(true)}
-                className="inline-flex h-auto items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="inline-flex h-auto items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
                 data-testid="share-active-badge"
                 title="Manage share link"
               >
@@ -241,27 +251,27 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
           </div>
 
           <div>
-            <h1 className="font-heading text-3xl font-semibold leading-tight text-balance sm:text-4xl" data-testid="trip-title">
+            <h1 className="type-h2 text-balance" data-testid="trip-title">
               {trip.title}
             </h1>
-            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">{trip.summary}</p>
+            <p className="measure mt-3 text-[15px] leading-relaxed text-muted-foreground sm:text-base">{trip.summary}</p>
           </div>
 
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="size-4 text-chart-2" aria-hidden="true" />
+              <MapPin className="size-4 text-primary" aria-hidden="true" />
               <span className="font-medium text-foreground">{trip.input.destination}</span>
               <span className="text-muted-foreground">(from {trip.input.startCity})</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <CalendarDays className="size-4 text-chart-2" aria-hidden="true" />
+              <CalendarDays className="size-4 text-primary" aria-hidden="true" />
               {formatDateRange(trip.input.startDate, trip.input.endDate)}
               <span className="text-muted-foreground">
                 · {totalDays} day{totalDays === 1 ? "" : "s"}
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Users className="size-4 text-chart-2" aria-hidden="true" />
+              <Users className="size-4 text-primary" aria-hidden="true" />
               {trip.input.travellers} traveller{trip.input.travellers === 1 ? "" : "s"}
             </span>
           </div>
@@ -274,15 +284,15 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
         <div className="mt-5 flex flex-col gap-2 print:hidden">
           {isSample ? (
             <div
-              className="flex items-start gap-2.5 rounded-xl border border-dashed border-chart-2/50 bg-chart-2/10 px-4 py-3 text-xs leading-relaxed"
+              className="flex items-start gap-2.5 rounded-xl border border-dashed border-accent/70 bg-amber-soft/50 px-4 py-3 text-xs leading-relaxed"
               data-testid="sample-itinerary-notice"
             >
-              <FlaskConical className="mt-0.5 size-4 shrink-0 text-chart-2" aria-hidden="true" />
+              <FlaskConical className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               <p>
-                <span className="font-semibold">This is sample data.</span> Gemini is not configured, so this itinerary
-                was generated from a built-in template to demonstrate the app. Activity names, costs and map pins are
-                illustrative. Add <code className="rounded bg-background/70 px-1 font-mono">GEMINI_API_KEY</code> and{" "}
-                <code className="rounded bg-background/70 px-1 font-mono">GEMINI_MODEL</code> to get a personalised plan.
+                <span className="font-semibold">This is sample data.</span> No working AI provider was available, so this
+                itinerary was generated from a built-in template. Activity names, costs and map pins are illustrative.
+                Add a valid <code className="rounded bg-background/70 px-1 font-mono">GEMINI_API_KEY</code> (optionally{" "}
+                <code className="rounded bg-background/70 px-1 font-mono">GEMINI_MODEL</code>) to get a personalised plan.
               </p>
             </div>
           ) : (
@@ -312,7 +322,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
               className={`rounded-xl border px-4 py-3 text-sm ${
                 notice.kind === "error"
                   ? "border-destructive/30 bg-destructive/10 text-destructive"
-                  : "border-chart-1/35 bg-chart-1/10 text-foreground"
+                  : "border-border bg-card text-foreground"
               }`}
               data-testid="trip-notice"
             >
@@ -321,95 +331,113 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
           ) : null}
         </div>
 
-        {/* Booking request call-to-action */}
-        <div
-          className="mt-5 flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 print:hidden"
-          data-testid="booking-cta"
-        >
-          <div className="flex items-start gap-3">
-            <span
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
-              aria-hidden="true"
+        {/* Body: 8-column itinerary + 4-column sticky booking summary */}
+        <div className="mt-8 grid-12 lg:items-start">
+          <div className="col-span-4 flex min-w-0 flex-col gap-6 md:col-span-8 lg:col-span-8">
+            {/* Map */}
+            <section aria-label="Map of stops">
+              <TripMap
+                places={trip.places}
+                skippedPlaces={trip.skippedPlaces}
+                routes={trip.routes ?? []}
+                destination={trip.input.destination}
+                startDate={trip.input.startDate}
+                source={trip.source}
+                activityInfo={activityInfo}
+              />
+            </section>
+
+            <section aria-label="Day-by-day itinerary" className="min-w-0">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="eyebrow flex items-center gap-3 text-muted-foreground">
+                    <span className="h-px w-7 bg-accent" aria-hidden="true" />
+                    The itinerary
+                  </p>
+                  <h2 className="type-h3 mt-2">Day-by-day plan</h2>
+                </div>
+                <span className="text-xs text-muted-foreground print:hidden">
+                  Not happy with a day? Regenerate just that day.
+                </span>
+              </div>
+
+              <TripDays
+                days={trip.days}
+                startDate={trip.input.startDate}
+                places={trip.places}
+                skippedPlaces={trip.skippedPlaces}
+                regeneratingDay={regeneratingDay}
+                renderDayAction={(day) => (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 px-3 print:hidden"
+                    onClick={() => void regenerateDay(day.day)}
+                    disabled={regeneratingDay !== null}
+                    data-testid={`regenerate-day-${day.day}`}
+                    aria-label={`Regenerate day ${day.day}`}
+                  >
+                    {regeneratingDay === day.day ? (
+                      <LoaderCircle className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw aria-hidden="true" />
+                    )}
+                    {regeneratingDay === day.day ? "Regenerating…" : "Regenerate day"}
+                  </Button>
+                )}
+              />
+            </section>
+          </div>
+
+          <aside
+            className="col-span-4 flex flex-col gap-5 md:col-span-8 lg:sticky lg:top-24 lg:col-span-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:[scrollbar-width:thin] print:static"
+            aria-label="Budget, weather and trip brief"
+            tabIndex={0}
+          >
+            {/* Booking request call-to-action */}
+            <div
+              className="rounded-2xl border border-accent/70 bg-amber-soft/45 p-5 print:hidden"
+              data-testid="booking-cta"
             >
-              <CalendarCheck className="size-5" />
-            </span>
-            <div>
-              <p className="font-heading text-lg font-semibold leading-snug">Like this plan? Send a booking request.</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+              <div className="flex items-start gap-3">
+                <span
+                  className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
+                  aria-hidden="true"
+                >
+                  <CalendarCheck className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="eyebrow text-muted-foreground">Booking request</p>
+                  <p className="mt-1 font-heading text-xl font-semibold leading-snug text-balance">
+                    Like this plan? Send a request.
+                  </p>
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                 Request only — not a confirmed booking and no payment is taken. You get a reference ID, and the travel
                 desk replies to you directly.
               </p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            size="lg"
-            className="h-11 shrink-0 px-5"
-            onClick={() => setBookingOpen(true)}
-            data-testid="open-booking"
-          >
-            <CalendarCheck aria-hidden="true" /> Request booking
-          </Button>
-        </div>
-
-        {/* Map */}
-        <section className="mt-6" aria-label="Map of stops">
-          <TripMap
-            places={trip.places}
-            skippedPlaces={trip.skippedPlaces}
-            destination={trip.input.destination}
-            startDate={trip.input.startDate}
-            source={trip.source}
-            activityInfo={activityInfo}
-          />
-        </section>
-
-        {/* Body */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          <section aria-label="Day-by-day itinerary" className="min-w-0">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-2xl font-semibold">Day-by-day plan</h2>
-              <span className="text-xs text-muted-foreground print:hidden">
-                Not happy with a day? Regenerate just that day.
-              </span>
+              <Button
+                type="button"
+                size="lg"
+                className="mt-4 h-11 w-full px-5"
+                onClick={() => setBookingOpen(true)}
+                data-testid="open-booking"
+              >
+                <CalendarCheck aria-hidden="true" /> Request booking
+              </Button>
             </div>
 
-            <TripDays
-              days={trip.days}
-              startDate={trip.input.startDate}
-              places={trip.places}
-              skippedPlaces={trip.skippedPlaces}
-              regeneratingDay={regeneratingDay}
-              renderDayAction={(day) => (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 px-3 print:hidden"
-                  onClick={() => void regenerateDay(day.day)}
-                  disabled={regeneratingDay !== null}
-                  data-testid={`regenerate-day-${day.day}`}
-                  aria-label={`Regenerate day ${day.day}`}
-                >
-                  {regeneratingDay === day.day ? (
-                    <LoaderCircle className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw aria-hidden="true" />
-                  )}
-                  {regeneratingDay === day.day ? "Regenerating…" : "Regenerate day"}
-                </Button>
-              )}
-            />
-          </section>
-
-          <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
             <BudgetCard budget={trip.budget} travellers={trip.input.travellers} />
 
-            <Card className="rounded-2xl border border-border/80">
+            <TripWeather weather={initialWeather} />
+
+            <Card className="gap-0 rounded-2xl border border-border/80 py-0">
               <CardHeader className="border-b border-border/70 px-5 py-4">
-                <CardTitle className="text-base">Trip brief</CardTitle>
+                <CardTitle className="font-heading text-lg font-semibold">Trip brief</CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col gap-3 px-5 py-4 text-sm">
+              <CardContent className="flex flex-col gap-3.5 px-5 py-4 text-sm">
                 <BriefRow label="Travel style" value={TRAVEL_TYPE_LABELS[trip.input.travelType]} />
                 <BriefRow
                   label="Interests"
@@ -497,8 +525,8 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
 
 function BriefRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</span>
+    <div className="flex flex-col gap-0.5 border-b border-border/60 pb-2.5 last:border-b-0 last:pb-0">
+      <span className="eyebrow text-[10px] text-muted-foreground">{label}</span>
       <span className="leading-snug text-foreground">{value}</span>
     </div>
   );

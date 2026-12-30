@@ -5,7 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { bookingRequestSchema, type Booking } from "@/lib/schemas";
 import { createBooking, getTrip, markBookingEmail } from "@/lib/store";
 
-// Gmail SMTP is bounded by timeouts in the mailer; leave a little headroom.
+// Resend HTTP calls are bounded by timeouts in the mailer; leave a little headroom.
 export const maxDuration = 30;
 
 type RouteContext = { params: Promise<{ id: string }> };

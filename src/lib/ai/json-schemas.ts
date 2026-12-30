@@ -1,8 +1,8 @@
 /**
- * JSON Schema definitions passed to Gemini as `responseJsonSchema` so the
- * model returns structured JSON. Kept in plain JSON Schema (not Zod) because
- * that is what the Gemini API accepts. Responses are still validated with Zod
- * afterwards — never trusted blindly.
+ * JSON Schema definitions sent to the AI providers in the prompt so the model
+ * returns structured JSON (OpenRouter / Groq are OpenAI-compatible and asked
+ * for `response_format: { type: "json_object" }`). Responses are still
+ * validated with Zod afterwards — never trusted blindly.
  */
 
 const ACTIVITY_PROPERTIES = {

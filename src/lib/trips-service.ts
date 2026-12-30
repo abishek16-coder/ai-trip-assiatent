@@ -2,7 +2,8 @@ import { generateItinerary, regenerateTripDay, AiGenerationError } from "./ai";
 import { buildTripTitle, computeBudget } from "./budget";
 import { countTripDays } from "./dates";
 import { geocodeTripDays, mergeDayGeocoding } from "./geocode";
-import type { Trip, TripDay, TripEdit, TripInput, TripSource } from "./schemas";
+import { buildRoutesForPlaces, mergeDayRoutes } from "./routing";
+import type { Trip, TripDay, TripEdit, TripInput, TripRoute, TripSource } from "./schemas";
 import { createTrip, getTrip, updateTrip, type NewTripData, type TripPatch } from "./store";
 
 /**
@@ -16,6 +17,9 @@ export async function generateAndSaveTrip(uid: string, input: TripInput): Promis
   // Geocode every activity on the server (cached + throttled).
   const { places, skippedPlaces } = await geocodeTripDays(data.days, input.destination, source);
 
+  // Optional Geoapify road routes (live Geoapify geocoding only; [] otherwise).
+  const routes = await buildRoutesForPlaces(places);
+
   const budget = computeBudget(data.budget, data.days, input.travellers, input.totalBudget);
 
   const newTrip: NewTripData = {
@@ -28,6 +32,7 @@ export async function generateAndSaveTrip(uid: string, input: TripInput): Promis
     budget,
     places,
     skippedPlaces,
+    routes: routes as TripRoute[],
   };
 
   return createTrip(uid, newTrip);
@@ -53,9 +58,10 @@ export async function regenerateDayForTrip(
   // Only this day changes; every other day object is kept byte-for-byte.
   const days: TripDay[] = trip.days.map((existing) => (existing.day === dayNumber ? day : existing));
 
-  // Replace only this day's map markers.
+  // Replace only this day's map markers and road route.
   const dayGeocoded = await geocodeTripDays([day], trip.input.destination, source, dayNumber);
   const merged = mergeDayGeocoding(trip.places, trip.skippedPlaces, dayNumber, dayGeocoded.places, dayGeocoded.skippedPlaces);
+  const dayRoutes = await buildRoutesForPlaces(dayGeocoded.places, [dayNumber]);
 
   // Recompute totals with the same code path as a fresh generation.
   const budget = computeBudget(trip.aiBudget, days, trip.input.travellers, trip.input.totalBudget);
@@ -64,6 +70,7 @@ export async function regenerateDayForTrip(
     days,
     places: merged.places,
     skippedPlaces: merged.skippedPlaces,
+    routes: mergeDayRoutes(trip.routes ?? [], dayNumber, dayRoutes),
     budget,
   });
   if (!updated) return null;
@@ -84,10 +91,13 @@ export function buildEditedTripPatch(trip: Trip, edit: TripEdit): TripPatch {
   };
 }
 
-/** User-facing message for failures while generating with Gemini. */
+/** User-facing message for failures while generating an itinerary with AI. */
 export function describeAiFailure(error: AiGenerationError): string {
   if (error.kind === "invalid_response") {
     return "The AI returned an itinerary we could not use, even after a retry. Please try again in a moment.";
+  }
+  if (/responded (401|403)\b/.test(error.message)) {
+    return "Your AI API key was rejected (401/403). Update GEMINI_API_KEY in .env.local with a valid Google AI Studio key (starts with AIza...) and restart the server.";
   }
   return "The AI service is temporarily unavailable or refused the request. Please try again in a moment.";
 }

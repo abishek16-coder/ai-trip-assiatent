@@ -41,8 +41,5 @@ yarn-error.log*
 /playwright/.cache/
 /e2e/.auth/
 
-# firebase cli
-.firebase/
-firebase-debug.log
-firestore-debug.log
-ui-debug.log
+# generated from node_modules by scripts/copy-maplibre-worker.mjs
+/public/maplibre-gl-worker.mjs

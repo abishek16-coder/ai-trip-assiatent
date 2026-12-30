@@ -6,28 +6,11 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { getApp, getApps, initializeApp } from "firebase/app";
-import {
-  GoogleAuthProvider,
-  browserLocalPersistence,
-  createUserWithEmailAndPassword,
-  getAuth,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  setPersistence,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  updateProfile,
-  type Auth,
-  type User,
-} from "firebase/auth";
-import type { ClientFirebaseConfig, RuntimeStatus } from "@/lib/env";
+import type { RuntimeStatus } from "@/lib/env";
 
 export type AuthUser = {
   uid: string;
@@ -40,15 +23,15 @@ export type AuthUser = {
 export type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  /** True when accounts run on the no-keys demo session instead of Firebase Auth. */
+  /** True when accounts run on the no-keys demo session instead of Neon Postgres + Google OAuth. */
   mockAuth: boolean;
   status: RuntimeStatus;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (nextPath?: string) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
-  /** Fetch wrapper that attaches the Firebase ID token in live mode and retries once on 401. */
   authedFetch: (input: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -57,42 +40,20 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const MOCK_PROFILE_KEY = "rw_mock_profile_v1";
 const MOCK_COOKIE_ENDPOINT = "/api/auth/mock";
 
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  "auth/invalid-credential": "Incorrect email or password. Try again or reset your password.",
-  "auth/invalid-login-credentials": "Incorrect email or password. Try again or reset your password.",
-  "auth/user-not-found": "No account was found with this email.",
-  "auth/wrong-password": "Incorrect email or password.",
-  "auth/email-already-in-use": "An account with this email already exists. Try signing in instead.",
-  "auth/weak-password": "Password should be at least 6 characters.",
-  "auth/invalid-email": "Enter a valid email address.",
-  "auth/user-disabled": "This account has been disabled.",
-  "auth/too-many-requests": "Too many attempts. Please wait a moment and try again.",
-  "auth/popup-closed-by-user": "Google sign-in was closed before it finished.",
-  "auth/cancelled-popup-request": "Google sign-in was cancelled.",
-  "auth/popup-blocked": "Your browser blocked the sign-in popup. Allow popups for this site and try again.",
-  "auth/operation-not-allowed": "This sign-in method is not enabled in your Firebase project yet.",
-  "auth/unauthorized-domain": "This domain is not authorised in Firebase Authentication settings.",
-  "auth/network-request-failed": "Network error. Check your connection and try again.",
-};
-
 export function getAuthErrorMessage(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    const code = String((error as { code?: unknown }).code ?? "");
-    if (AUTH_ERROR_MESSAGES[code]) return AUTH_ERROR_MESSAGES[code];
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : error && typeof error === "object" && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
+  if (/failed to fetch|networkerror|load failed/i.test(message)) {
+    return "Network error. Check your connection and try again.";
   }
-  if (error instanceof Error && error.message) return error.message;
+  if (message) return message;
   return "Something went wrong. Please try again.";
-}
-
-function mapFirebaseUser(firebaseUser: User): AuthUser {
-  const providerId = firebaseUser.providerData[0]?.providerId;
-  return {
-    uid: firebaseUser.uid,
-    email: firebaseUser.email ?? "",
-    name: firebaseUser.displayName ?? (firebaseUser.email ? firebaseUser.email.split("@")[0] : "Traveller"),
-    picture: firebaseUser.photoURL,
-    provider: providerId === "google.com" ? "google" : "password",
-  };
 }
 
 function nameFromEmail(email: string): string {
@@ -147,244 +108,200 @@ function getMockProfileSnapshot(): MockProfile | null {
   return cachedProfile;
 }
 
-/** `undefined` during server render + hydration means "still resolving". */
-function getMockProfileServerSnapshot(): undefined {
-  return undefined;
+function subscribeMockProfile(listener: () => void): () => void {
+  mockListeners.add(listener);
+  return () => mockListeners.delete(listener);
 }
 
-function subscribeMockProfile(onStoreChange: () => void): () => void {
-  mockListeners.add(onStoreChange);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === MOCK_PROFILE_KEY) onStoreChange();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    mockListeners.delete(onStoreChange);
-    window.removeEventListener("storage", onStorage);
-  };
+function emitMockProfileChange(): void {
+  for (const listener of mockListeners) listener();
 }
 
 function writeMockProfile(profile: MockProfile | null): void {
-  const raw = profile ? JSON.stringify(profile) : null;
   try {
-    if (raw) window.localStorage.setItem(MOCK_PROFILE_KEY, raw);
-    else window.localStorage.removeItem(MOCK_PROFILE_KEY);
+    if (profile) {
+      window.localStorage.setItem(MOCK_PROFILE_KEY, JSON.stringify(profile));
+    } else {
+      window.localStorage.removeItem(MOCK_PROFILE_KEY);
+    }
   } catch {
-    // Storage can be unavailable (private mode); the cookie session still works.
+    // Ignore storage quota / private-browsing errors.
   }
-  cachedRaw = raw;
-  cachedProfile = profile;
-  mockListeners.forEach((listener) => listener());
+  cachedRaw = undefined;
+  emitMockProfileChange();
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                 Provider                                   */
-/* -------------------------------------------------------------------------- */
+async function syncMockCookie(profile: MockProfile | null): Promise<string | null> {
+  try {
+    const res = await fetch(MOCK_COOKIE_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(profile ? { action: "signin", email: profile.email, name: profile.name } : { action: "signout" }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { uid?: string };
+    return data.uid ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({
   children,
   mockAuth,
-  firebaseConfig,
   status,
 }: {
   children: ReactNode;
   mockAuth: boolean;
-  firebaseConfig: ClientFirebaseConfig | null;
   status: RuntimeStatus;
 }) {
+  const [liveUser, setLiveUser] = useState<AuthUser | null>(null);
+  const [liveLoading, setLiveLoading] = useState(!mockAuth);
+
   const mockProfile = useSyncExternalStore(
     subscribeMockProfile,
     getMockProfileSnapshot,
-    getMockProfileServerSnapshot,
+    () => null,
   );
-  const [liveUser, setLiveUser] = useState<AuthUser | null>(null);
-  const [liveLoading, setLiveLoading] = useState(true);
-  const authRef = useRef<Auth | null>(null);
-  // Capture the config once; the root layout passes the same values on every render.
-  const configRef = useRef(firebaseConfig);
 
   useEffect(() => {
-    if (mockAuth) return;
-    let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
-
-    const config = configRef.current;
-    if (!config) {
-      console.error("[auth] Firebase is enabled but the client config is missing.");
-      queueMicrotask(() => {
-        if (!cancelled) setLiveLoading(false);
-      });
+    if (mockAuth) {
+      if (mockProfile) void syncMockCookie(mockProfile);
       return;
     }
 
-    try {
-      const app = getApps().length > 0 ? getApp() : initializeApp(config);
-      const auth = getAuth(app);
-      authRef.current = auth;
-
-      void setPersistence(auth, browserLocalPersistence).catch(() => {
-        // Some browsers/privacy modes block persistence; session-only auth still works.
-      });
-
-      unsubscribe = onAuthStateChanged(
-        auth,
-        (firebaseUser) => {
-          if (cancelled) return;
-          setLiveUser(firebaseUser ? mapFirebaseUser(firebaseUser) : null);
-          setLiveLoading(false);
-        },
-        (error) => {
-          console.error("[auth] onAuthStateChanged failed", error);
-          if (!cancelled) setLiveLoading(false);
-        },
-      );
-    } catch (error) {
-      console.error("[auth] Firebase initialisation failed", error);
-      queueMicrotask(() => {
+    let cancelled = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json()) as { user?: AuthUser | null };
+        return data.user ?? null;
+      })
+      .then((user) => {
+        if (!cancelled) setLiveUser(user);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveUser(null);
+      })
+      .finally(() => {
         if (!cancelled) setLiveLoading(false);
       });
-    }
 
     return () => {
       cancelled = true;
-      unsubscribe?.();
     };
-  }, [mockAuth]);
+  }, [mockAuth, mockProfile]);
 
   const user = useMemo<AuthUser | null>(() => {
-    if (mockAuth) {
-      if (!mockProfile) return null;
-      return { uid: "mock-local", email: mockProfile.email, name: mockProfile.name, picture: null, provider: "mock" };
-    }
-    return liveUser;
-  }, [mockAuth, mockProfile, liveUser]);
+    if (!mockAuth) return liveUser;
+    if (!mockProfile) return null;
+    return {
+      // Stable client-side key for the mock account; the server scopes data by its cookie session.
+      uid: `mock_${mockProfile.email.trim().toLowerCase()}`,
+      email: mockProfile.email,
+      name: mockProfile.name,
+      picture: null,
+      provider: "mock",
+    };
+  }, [mockAuth, liveUser, mockProfile]);
 
-  const loading = mockAuth ? mockProfile === undefined : liveLoading;
+  const loading = mockAuth ? false : liveLoading;
 
-  const mockSignIn = useCallback(async (email: string, name: string) => {
-    const response = await fetch(MOCK_COOKIE_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ action: "signin", email, name }),
-    });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; user?: MockProfile };
-    if (!response.ok) {
-      throw new Error(payload.error ?? "Demo sign-in failed. Please try again.");
-    }
-    writeMockProfile(payload.user ?? { email, name });
-  }, []);
-
-  const getToken = useCallback(
-    async (forceRefresh = false): Promise<string | null> => {
-      if (mockAuth) return null;
-      const current = authRef.current?.currentUser;
-      if (!current) return null;
-      try {
-        return await current.getIdToken(forceRefresh);
-      } catch (error) {
-        console.error("[auth] Could not read ID token", error);
-        return null;
+  const signInWithGoogle = useCallback(
+    async (nextPath = "/trips") => {
+      if (mockAuth) {
+        const profile = { email: "demo.traveller@roamwise.local", name: "Demo Traveller" };
+        await syncMockCookie(profile);
+        writeMockProfile(profile);
+        return;
       }
+      if (!status.googleOAuthEnabled) {
+        throw new Error("Google OAuth is not configured. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
+      }
+      // Navigate to the server OAuth route which redirects to Google.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`${window.location.origin}/api/auth/google?next=${encodeURIComponent(nextPath)}`);
     },
-    [mockAuth],
+    [mockAuth, status.googleOAuthEnabled],
   );
-
-  const signInWithGoogle = useCallback(async () => {
-    if (mockAuth) {
-      // Clearly-labelled simulated Google account for demo mode.
-      await mockSignIn("demo.traveller@example.com", "Demo Traveller");
-      return;
-    }
-    const auth = authRef.current;
-    if (!auth) throw new Error("Sign-in is still starting up. Please try again in a second.");
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    await signInWithPopup(auth, provider);
-  }, [mockAuth, mockSignIn]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       if (mockAuth) {
-        await mockSignIn(email.trim().toLowerCase(), nameFromEmail(email.trim().toLowerCase()));
+        const cleanEmail = email.trim().toLowerCase();
+        const profile = { email: cleanEmail, name: nameFromEmail(cleanEmail) };
+        await syncMockCookie(profile);
+        writeMockProfile(profile);
         return;
       }
-      const auth = authRef.current;
-      if (!auth) throw new Error("Sign-in is still starting up. Please try again in a second.");
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; user?: AuthUser };
+      if (!res.ok || !payload.user) {
+        throw new Error(payload.error ?? "Sign-in failed.");
+      }
+      setLiveUser(payload.user);
     },
-    [mockAuth, mockSignIn],
+    [mockAuth],
   );
 
   const signUpWithEmail = useCallback(
     async (name: string, email: string, password: string) => {
       if (mockAuth) {
-        await mockSignIn(email.trim().toLowerCase(), name.trim() || nameFromEmail(email.trim().toLowerCase()));
+        const cleanEmail = email.trim().toLowerCase();
+        const profile = { email: cleanEmail, name: name.trim() || nameFromEmail(cleanEmail) };
+        await syncMockCookie(profile);
+        writeMockProfile(profile);
         return;
       }
-      const auth = authRef.current;
-      if (!auth) throw new Error("Sign-in is still starting up. Please try again in a second.");
-      const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      if (name.trim()) {
-        await updateProfile(credential.user, { displayName: name.trim() });
-        setLiveUser(mapFirebaseUser(credential.user));
-      }
-    },
-    [mockAuth, mockSignIn],
-  );
 
-  const resetPassword = useCallback(
-    async (email: string) => {
-      if (mockAuth) {
-        // No real mailbox in demo mode; pretend the reset email was "sent".
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        return;
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; user?: AuthUser };
+      if (!res.ok || !payload.user) {
+        throw new Error(payload.error ?? "Sign-up failed.");
       }
-      const auth = authRef.current;
-      if (!auth) throw new Error("Sign-in is still starting up. Please try again in a second.");
-      await sendPasswordResetEmail(auth, email.trim());
+      setLiveUser(payload.user);
     },
     [mockAuth],
   );
 
-  const signOut = useCallback(async () => {
-    writeMockProfile(null);
-    // Clear the demo cookie in both modes (harmless in live mode).
-    await fetch(MOCK_COOKIE_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ action: "signout" }),
-    }).catch(() => undefined);
+  const resetPassword = useCallback(
+    async () => {
+      if (mockAuth) return;
+      throw new Error("Password reset emails are not enabled yet. Sign in with Google or create a new account.");
+    },
+    [mockAuth],
+  );
 
-    if (!mockAuth && authRef.current) {
-      await firebaseSignOut(authRef.current);
+  const updatePassword = useCallback(async () => {
+    throw new Error("Password updates are not enabled yet.");
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (mockAuth) {
+      await syncMockCookie(null);
+      writeMockProfile(null);
+      return;
     }
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setLiveUser(null);
   }, [mockAuth]);
 
-  const authedFetch = useCallback(
-    async (input: string, init: RequestInit = {}): Promise<Response> => {
-      const run = async (forceRefresh: boolean): Promise<Response> => {
-        const headers = new Headers(init.headers);
-        if (!mockAuth) {
-          const token = await getToken(forceRefresh);
-          if (token) headers.set("Authorization", `Bearer ${token}`);
-        }
-        if (typeof init.body === "string" && !headers.has("Content-Type")) {
-          headers.set("Content-Type", "application/json");
-        }
-        return fetch(input, { ...init, headers, credentials: "same-origin" });
-      };
-
-      const response = await run(false);
-      if (response.status === 401 && !mockAuth) {
-        // Token may have expired or been revoked — refresh once and retry.
-        return run(true);
-      }
-      return response;
-    },
-    [getToken, mockAuth],
-  );
+  const authedFetch = useCallback((input: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (typeof init?.body === "string" && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetch(input, { ...init, headers });
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -396,19 +313,30 @@ export function AuthProvider({
       signInWithEmail,
       signUpWithEmail,
       resetPassword,
+      updatePassword,
       signOut,
       authedFetch,
     }),
-    [user, loading, mockAuth, status, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword, signOut, authedFetch],
+    [
+      user,
+      loading,
+      mockAuth,
+      status,
+      signInWithGoogle,
+      signInWithEmail,
+      signUpWithEmail,
+      resetPassword,
+      updatePassword,
+      signOut,
+      authedFetch,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used inside <AuthProvider>.");
-  }
-  return context;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+  return ctx;
 }

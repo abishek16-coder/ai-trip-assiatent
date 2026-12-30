@@ -1,7 +1,7 @@
 import type { Booking, Trip } from "./schemas";
 
 /**
- * In-memory fallback used when Firebase is not configured (mock mode).
+ * In-memory fallback used when the database is not configured (mock mode).
  * Data lives on globalThis so it survives Next.js dev hot reloads, but it is
  * wiped whenever the server process restarts. Never used in live mode.
  */

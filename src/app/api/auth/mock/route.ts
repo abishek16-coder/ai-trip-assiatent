@@ -13,7 +13,7 @@ import {
 
 /**
  * Demo-mode sign-in / sign-out endpoint. This is NOT real authentication: it
- * only works when Firebase is not configured (mock mode). When Firebase is
+ * only works when Supabase is not configured (mock mode). When Supabase is
  * live it refuses to sign anyone in and only clears the demo cookie.
  */
 export async function POST(request: Request) {
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
 
   const config = getRuntimeConfig();
   if (!config.mock) {
-    return jsonError("Demo sign-in is disabled because Firebase Authentication is configured.", 403);
+    return jsonError("Demo sign-in is disabled because Supabase Authentication is configured.", 403);
   }
 
   const candidate = body && typeof body === "object" ? (body as Record<string, unknown>) : {};

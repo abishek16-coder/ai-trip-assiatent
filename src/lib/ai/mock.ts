@@ -18,7 +18,7 @@ import {
 } from "../schemas";
 
 /**
- * Deterministic sample itinerary generator used when no Gemini key is set
+ * Deterministic sample itinerary generator used when no AI provider key is set
  * (mock mode). Everything produced here is clearly labelled as sample data in
  * the UI. Costs are crafted to stay within the given budget so the budget
  * warnings can still be exercised by editing the trip budget afterwards.
@@ -531,7 +531,7 @@ export function generateMockItinerary(input: TripInput): AiTripResponse {
   const envelope = mockBudgetEnvelope(input, totalDays);
   const days = finalizeDays(drafts, distributeCosts(drafts, envelope.activities));
 
-  const summary = `A sample ${totalDays}-day ${TRAVEL_TYPE_LABELS[input.travelType].toLowerCase()} itinerary for ${input.destination} for ${travellersLabel(input.travellers)}. This is demo data generated without an AI key — explore it to see how Roamwise presents a plan, then add GEMINI_API_KEY and GEMINI_MODEL for a personalised one.`;
+  const summary = `A sample ${totalDays}-day ${TRAVEL_TYPE_LABELS[input.travelType].toLowerCase()} itinerary for ${input.destination} for ${travellersLabel(input.travellers)}. This is demo data generated without an AI key — explore it to see how Payanam presents a plan, then add GEMINI_API_KEY for a personalised one.`;
 
   return {
     summary,

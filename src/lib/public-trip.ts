@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BudgetSummary, Place, SkippedPlace, Trip, TripDay, TripSource } from "./schemas";
+import type { BudgetSummary, Place, SkippedPlace, Trip, TripDay, TripRoute, TripSource } from "./schemas";
 
 /**
  * Read-only projection of a trip for public share links.
@@ -9,7 +9,7 @@ import type { BudgetSummary, Place, SkippedPlace, Trip, TripDay, TripSource } fr
 export const publicTripSchema = z.object({
   title: z.string(),
   summary: z.string(),
-  source: z.enum(["gemini", "mock"]),
+  source: z.enum(["openrouter", "groq", "gemini", "mock"]),
   destination: z.string(),
   startDate: z.string(),
   endDate: z.string(),
@@ -18,6 +18,7 @@ export const publicTripSchema = z.object({
   budget: z.unknown(),
   places: z.array(z.unknown()),
   skippedPlaces: z.array(z.unknown()),
+  routes: z.array(z.unknown()).optional(),
   createdAt: z.string(),
 });
 
@@ -33,6 +34,7 @@ export type PublicTrip = {
   budget: BudgetSummary;
   places: Place[];
   skippedPlaces: SkippedPlace[];
+  routes: TripRoute[];
   createdAt: string;
 };
 
@@ -90,11 +92,12 @@ export function toPublicTrip(trip: Trip): PublicTrip {
       displayName: scrub(place.displayName),
     })),
     skippedPlaces: trip.skippedPlaces.map((place) => ({ ...place, name: scrub(place.name) })),
+    routes: trip.routes ?? [],
     createdAt: trip.createdAt,
   };
 }
 
-export const SKIPPED_REASON_NOT_FOUND = "Not found on OpenStreetMap";
+export const SKIPPED_REASON_NOT_FOUND = "Not found in map search";
 export const SKIPPED_REASON_UNAVAILABLE = "Geocoding service unavailable";
 
 /** Summary sentence used in the UI when some stops could not be geocoded. */
@@ -103,7 +106,7 @@ export function describeSkippedPlaces(skipped: SkippedPlace[]): string | null {
   const unavailable = skipped.filter((place) => place.reason !== SKIPPED_REASON_NOT_FOUND).length;
   const notFound = skipped.length - unavailable;
   const parts: string[] = [];
-  if (notFound > 0) parts.push(`${notFound} place${notFound === 1 ? "" : "s"} could not be found on OpenStreetMap`);
+  if (notFound > 0) parts.push(`${notFound} place${notFound === 1 ? "" : "s"} could not be found by the map search`);
   if (unavailable > 0)
     parts.push(
       `${unavailable} place${unavailable === 1 ? "" : "s"} could not be checked because the geocoding service was unavailable`,

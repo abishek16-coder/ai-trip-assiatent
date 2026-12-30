@@ -39,12 +39,19 @@ function LoginForm() {
   const nextPath = safeNextPath(searchParams.get("next"));
   const { user, loading, mockAuth, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword } = useAuth();
 
-  const [mode, setMode] = useState<Mode>("signin");
+  const initialMode: Mode = (() => {
+    const value = searchParams.get("mode");
+    if (value === "signup" || value === "reset") return value;
+    return "signin";
+  })();
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"google" | "email" | "reset" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    searchParams.get("error") ? "Sign-in could not be completed. Please try again." : null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   // Once signed in (either just now or already), leave the login page.
@@ -64,6 +71,16 @@ function LoginForm() {
     setMode(next);
     setError(null);
     setNotice(null);
+    // Keep the URL shareable/back-navigable without a server round-trip.
+    try {
+      const url = new URL(window.location.href);
+      if (next === "signin") url.searchParams.delete("mode");
+      else url.searchParams.set("mode", next);
+      url.searchParams.delete("error");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // History can be restricted in embedded views; switching still works in memory.
+    }
   }
 
   async function handleGoogle() {
@@ -71,8 +88,8 @@ function LoginForm() {
     setNotice(null);
     setBusy("google");
     try {
-      await signInWithGoogle();
-      // Redirect is handled by the auth-state effect once the user is set.
+      await signInWithGoogle(nextPath);
+      // Live mode redirects to Google; mock mode sets the user and the effect above redirects.
     } catch (err) {
       setError(getAuthErrorMessage(err));
       setBusy(null);
@@ -96,7 +113,7 @@ function LoginForm() {
         await resetPassword(cleanEmail);
         setNotice(
           mockAuth
-            ? "Demo mode: no email is actually sent. In live mode Firebase would email you a password reset link."
+            ? "Demo mode: no email is actually sent. In live mode a password reset link is emailed to you."
             : "If an account exists for that email, a password reset link is on its way. Check your spam folder too.",
         );
       } catch (err) {
@@ -136,33 +153,34 @@ function LoginForm() {
   const anyBusy = busy !== null;
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-10 sm:py-16">
+    <div className="relative mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-10 sm:py-16">
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] opacity-40" aria-hidden="true" />
       <Button asChild variant="ghost" size="sm" className="w-fit -ml-2 h-8 px-2 text-muted-foreground">
         <Link href="/">
           <ArrowLeft aria-hidden="true" /> Back to home
         </Link>
       </Button>
 
-      <Card className="paper-shadow overflow-visible rounded-2xl border border-border/80">
-        <CardHeader className="gap-1.5 px-6 pt-6 text-center sm:px-8">
-          <span className="mx-auto mb-2 flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+      <Card className="paper-shadow gap-0 overflow-visible rounded-2xl border border-border py-0">
+        <CardHeader className="gap-1.5 px-6 pt-7 text-center sm:px-8">
+          <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-accent/25">
             <Compass className="size-5" aria-hidden="true" />
           </span>
-          <CardTitle className="text-2xl">{heading.title}</CardTitle>
-          <CardDescription>{heading.description}</CardDescription>
+          <CardTitle className="type-h4">{heading.title}</CardTitle>
+          <CardDescription className="leading-relaxed">{heading.description}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-5 px-6 pb-6 sm:px-8 sm:pb-8">
+        <CardContent className="flex flex-col gap-5 px-6 pb-7 pt-5 sm:px-8 sm:pb-8">
           {mockAuth ? (
             <div
-              className="rounded-xl border border-dashed border-chart-2/50 bg-chart-2/10 px-4 py-3 text-xs leading-relaxed text-foreground"
+              className="rounded-xl border border-dashed border-accent/70 bg-amber-soft/50 px-4 py-3 text-xs leading-relaxed text-foreground"
               data-testid="mock-auth-notice"
             >
               <p className="flex items-center gap-1.5 font-semibold">
-                <Sparkles className="size-3.5 text-chart-2" aria-hidden="true" /> Demo accounts (mock mode)
+                <Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Demo accounts (mock mode)
               </p>
               <p className="mt-1 text-muted-foreground">
-                Firebase Authentication is not configured, so sign-in is simulated. Enter any email and password (or use
-                the demo button below) — nothing is sent anywhere and no real account is created.
+                Accounts are running in demo mode, so sign-in is simulated. Enter any email and password (or use the
+                demo button below) — nothing is sent anywhere and no real account is created.
               </p>
             </div>
           ) : null}
@@ -270,14 +288,14 @@ function LoginForm() {
             {notice ? (
               <p
                 role="status"
-                className="rounded-lg border border-chart-1/30 bg-chart-1/10 px-3 py-2 text-sm text-foreground"
+                className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
                 data-testid="auth-notice"
               >
                 {notice}
               </p>
             ) : null}
 
-            <Button type="submit" className="h-11 w-full text-sm" disabled={anyBusy} data-testid="email-submit">
+            <Button type="submit" className="h-12 w-full text-base" disabled={anyBusy} data-testid="email-submit">
               {busy === "email" || busy === "reset" ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
               {mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in with email"}
             </Button>
@@ -286,7 +304,7 @@ function LoginForm() {
           <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground">
             {mode === "signin" ? (
               <p>
-                New to Roamwise?{" "}
+                New to Payanam?{" "}
                 <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => switchMode("signup")}>
                   Create an account
                 </button>
@@ -303,7 +321,7 @@ function LoginForm() {
 
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
             By continuing you agree to plan responsibly: prices and timings in itineraries are estimates, and nothing is
-            booked or paid for through Roamwise.
+            booked or paid for through Payanam.
           </p>
         </CardContent>
       </Card>

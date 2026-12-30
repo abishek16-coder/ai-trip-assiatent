@@ -3,7 +3,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
   CalendarCheck,
-  CheckCircle2,
   LoaderCircle,
   MailCheck,
   ShieldCheck,
@@ -195,14 +194,27 @@ export function BookingDialog({
             <div className="flex flex-col gap-4 p-5 sm:p-6" data-testid="booking-success">
               <DialogHeader className="items-center gap-2 text-center">
                 <span
-                  className={`flex size-12 items-center justify-center rounded-full ${
-                    emailFailed ? "bg-chart-2/15 text-chart-2" : "bg-primary/10 text-primary"
+                  className={`animate-pop flex size-16 items-center justify-center rounded-full ${
+                    emailFailed
+                      ? "bg-amber-soft text-primary ring-1 ring-accent/60"
+                      : "bg-primary text-primary-foreground ring-4 ring-accent/25"
                   }`}
                   aria-hidden="true"
                 >
-                  <CheckCircle2 className="size-6" />
+                  <svg viewBox="0 0 52 52" className="size-9" fill="none">
+                    <circle cx="26" cy="26" r="22" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
+                    <path
+                      d="M15 27 l7 7 l15 -16"
+                      stroke="currentColor"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="48"
+                      className="animate-[draw-check_0.55s_cubic-bezier(0.2,0.8,0.25,1)_0.18s_both]"
+                    />
+                  </svg>
                 </span>
-                <DialogTitle className="text-2xl">{emailFailed ? "Request saved" : "Request sent"}</DialogTitle>
+                <DialogTitle className="type-h4 mt-1">{emailFailed ? "Request saved" : "Request sent"}</DialogTitle>
                 <DialogDescription className="text-center text-sm leading-relaxed">
                   {emailFailed
                     ? "Your booking request is saved, but the automatic notification email did not go through."
@@ -210,12 +222,10 @@ export function BookingDialog({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-4 text-center">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Your reference ID
-                </p>
+              <div className="rounded-2xl border border-accent/60 bg-amber-soft/60 px-4 py-4 text-center">
+                <p className="eyebrow text-muted-foreground">Your reference ID</p>
                 <p
-                  className="mt-1 font-mono text-2xl font-bold tracking-wider text-primary sm:text-3xl"
+                  className="mt-1.5 font-mono text-2xl font-bold tracking-wider text-foreground sm:text-3xl"
                   data-testid="booking-reference"
                 >
                   {submitted.booking.referenceId}
@@ -240,21 +250,20 @@ export function BookingDialog({
                 </div>
               ) : emailMock ? (
                 <div
-                  className="flex items-start gap-2.5 rounded-xl border border-dashed border-chart-2/50 bg-chart-2/10 px-3.5 py-3 text-xs leading-relaxed"
+                  className="flex items-start gap-2.5 rounded-xl border border-dashed border-accent/70 bg-amber-soft/50 px-3.5 py-3 text-xs leading-relaxed"
                   data-testid="booking-email-mock-note"
                 >
-                  <MailCheck className="mt-0.5 size-4 shrink-0 text-chart-2" aria-hidden="true" />
+                  <MailCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                   <p>
                     <span className="font-semibold">Demo mode (mock email).</span> The request was saved, and the
                     notification email was written to the server log instead of being sent. Configure{" "}
-                    <code className="rounded bg-background/70 px-1 font-mono">GMAIL_USER</code>,{" "}
-                    <code className="rounded bg-background/70 px-1 font-mono">GMAIL_APP_PASSWORD</code> and{" "}
-                    <code className="rounded bg-background/70 px-1 font-mono">OWNER_EMAIL</code> to send it for real.
+                    <code className="rounded bg-background/70 px-1 font-mono">GMAIL_USER</code> and{" "}
+                    <code className="rounded bg-background/70 px-1 font-mono">GMAIL_APP_PASSWORD</code> to send it for real.
                   </p>
                 </div>
               ) : (
                 <div
-                  className="flex items-start gap-2.5 rounded-xl border border-chart-1/35 bg-chart-1/10 px-3.5 py-3 text-xs leading-relaxed"
+                  className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-xs leading-relaxed"
                   data-testid="booking-email-sent-note"
                 >
                   <MailCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -293,7 +302,7 @@ export function BookingDialog({
           <form onSubmit={handleSubmit} noValidate className="flex flex-col">
             <div className="flex flex-col gap-4 p-5 sm:p-6">
               <DialogHeader>
-                <DialogTitle className="text-xl">Request a booking</DialogTitle>
+                <DialogTitle className="type-h4">Request a booking</DialogTitle>
                 <DialogDescription className="leading-relaxed">
                   Send a request for this itinerary. It is <span className="font-medium text-foreground">not a confirmed booking</span>{" "}
                   and no payment is taken — the travel desk will reply to you directly by email or phone.

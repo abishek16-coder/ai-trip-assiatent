@@ -53,7 +53,7 @@ export function buildTripPrompt(input: TripInput): string {
     .join("\n");
 
   return [
-    "You are Roamwise's itinerary planner. Build a realistic, practical day-by-day trip plan and return it as a single JSON object matching the response schema.",
+    "You are Payanam's itinerary planner. Build a realistic, practical day-by-day trip plan and return it as a single JSON object matching the response schema.",
     "",
     inputBlock(input, days),
     "",
@@ -101,7 +101,7 @@ export function buildRegenerateDayPrompt(
   const dayActivityGuide = Math.max(0, Math.floor((input.totalBudget - nonActivityBudget) / Math.max(1, days)));
 
   return [
-    "You are Roamwise's itinerary planner. Replace ONE day of an existing trip with fresh ideas and return a single JSON object shaped like { \"day\": { ... } }.",
+    "You are Payanam's itinerary planner. Replace ONE day of an existing trip with fresh ideas and return a single JSON object shaped like { \"day\": { ... } }.",
     "",
     inputBlock(input, days),
     "",

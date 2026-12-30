@@ -7,9 +7,10 @@ import { TripView } from "@/components/trip/trip-view";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth-context";
 import { tripSchema, type Trip } from "@/lib/schemas";
+import { tripWeatherSchema, type TripWeather } from "@/lib/weather";
 
 type FetchResult =
-  | { key: string; reload: number; status: "ready"; trip: Trip }
+  | { key: string; reload: number; status: "ready"; trip: Trip; weather: TripWeather | null }
   | { key: string; reload: number; status: "not_found" }
   | { key: string; reload: number; status: "error"; message: string; needsSignIn?: boolean };
 
@@ -49,7 +50,9 @@ export function TripPageClient({ tripId }: { tripId: string }) {
           return;
         }
 
-        const payload = (await response.json().catch(() => null)) as { trip?: unknown; error?: string } | null;
+        const payload = (await response.json().catch(() => null)) as
+          | { trip?: unknown; weather?: unknown; error?: string }
+          | null;
         if (!response.ok || !payload?.trip) {
           setResult({
             key,
@@ -71,7 +74,14 @@ export function TripPageClient({ tripId }: { tripId: string }) {
           });
           return;
         }
-        setResult({ key, reload, status: "ready", trip: parsed.data });
+        const weatherParsed = payload.weather ? tripWeatherSchema.safeParse(payload.weather) : null;
+        setResult({
+          key,
+          reload,
+          status: "ready",
+          trip: parsed.data,
+          weather: weatherParsed?.success ? weatherParsed.data : null,
+        });
       } catch (error) {
         if (cancelled) return;
         console.error("[trip] load failed", error);
@@ -168,7 +178,7 @@ export function TripPageClient({ tripId }: { tripId: string }) {
     );
   }
 
-  return <TripView key={current.trip.id} initialTrip={current.trip} />;
+  return <TripView key={current.trip.id} initialTrip={current.trip} initialWeather={current.weather} />;
 }
 
 function TripStateCard({
@@ -185,31 +195,42 @@ function TripStateCard({
   testId?: string;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center px-4 py-16 text-center sm:py-24" data-testid={testId}>
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">{icon}</span>
-      <h1 className="mt-5 text-3xl font-semibold">{title}</h1>
-      <p className="mt-3 max-w-md text-muted-foreground">{message}</p>
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row">{actions}</div>
+    <div className="relative flex-1">
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[360px] opacity-40" aria-hidden="true" />
+      <div
+        className="container-page flex min-h-[60vh] flex-col items-center justify-center py-16 text-center sm:py-24"
+        data-testid={testId}
+      >
+        <span className="flex size-14 items-center justify-center rounded-full border border-border bg-card text-primary">
+          {icon}
+        </span>
+        <h1 className="type-h3 mt-6">{title}</h1>
+        <p className="measure mt-3 text-[15px] leading-relaxed text-muted-foreground">{message}</p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">{actions}</div>
+      </div>
     </div>
   );
 }
 
 function TripSkeleton({ label }: { label: string }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6" role="status" aria-live="polite" data-testid="trip-loading">
+    <div className="container-page py-10 sm:py-14" role="status" aria-live="polite" data-testid="trip-loading">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> {label}
       </div>
       <div className="mt-6 space-y-4" aria-hidden="true">
-        <div className="h-6 w-48 animate-pulse rounded-md bg-muted" />
-        <div className="h-10 w-2/3 max-w-xl animate-pulse rounded-lg bg-muted" />
-        <div className="h-4 w-full max-w-2xl animate-pulse rounded-md bg-muted" />
-        <div className="grid gap-6 pt-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="space-y-4">
-            <div className="h-64 animate-pulse rounded-2xl bg-muted" />
-            <div className="h-64 animate-pulse rounded-2xl bg-muted" />
+        <div className="skeleton h-5 w-40 rounded-full" />
+        <div className="skeleton h-11 w-2/3 max-w-xl rounded-lg" />
+        <div className="skeleton h-4 w-full max-w-2xl" />
+        <div className="grid-12 gap-y-6 pt-4">
+          <div className="col-span-4 space-y-5 md:col-span-8 lg:col-span-8">
+            <div className="skeleton h-72 rounded-2xl" />
+            <div className="skeleton h-56 rounded-2xl" />
           </div>
-          <div className="h-80 animate-pulse rounded-2xl bg-muted" />
+          <div className="col-span-4 space-y-5 md:col-span-8 lg:col-span-4">
+            <div className="skeleton h-24 rounded-2xl" />
+            <div className="skeleton h-72 rounded-2xl" />
+          </div>
         </div>
       </div>
     </div>

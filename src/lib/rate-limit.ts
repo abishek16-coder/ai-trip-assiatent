@@ -4,8 +4,8 @@ import { consumeRateLimit } from "./store";
 
 /**
  * Rate limits are enforced per signed-in user AND per client IP. Counters live
- * in Firestore in live mode (so they work across serverless instances) and in
- * memory in mock mode.
+ * in Postgres via the consume_rate_limit function in live mode (so they work
+ * across serverless instances) and in memory in mock mode.
  */
 
 export const AI_RATE_LIMIT = { perUser: 20, perIp: 60, windowMs: 60 * 60 * 1000 } as const;
@@ -51,7 +51,7 @@ export async function checkRateLimit(action: RateLimitAction, uid: string, ip: s
       }
     } catch (error) {
       // If the limiter backend is unavailable, do not lock travellers out.
-      console.error(`[rate-limit] ${action} check failed (${getRuntimeConfig().mock ? "mock" : "firestore"}):`, error);
+      console.error(`[rate-limit] ${action} check failed (${getRuntimeConfig().mock ? "mock" : "database"}):`, error);
     }
   }
 

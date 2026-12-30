@@ -3,6 +3,7 @@ import { firstZodMessage, jsonError, jsonOk, parseJsonBody, zodFieldErrors } fro
 import { tripEditSchema } from "@/lib/schemas";
 import { deleteTrip, getTrip, updateTrip } from "@/lib/store";
 import { buildEditedTripPatch } from "@/lib/trips-service";
+import { getTripWeather } from "@/lib/weather";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -14,7 +15,9 @@ export async function GET(request: Request, { params }: RouteContext) {
   try {
     const trip = await getTrip(user.uid, id);
     if (!trip) return jsonError("Trip not found.", 404);
-    return jsonOk({ trip });
+    // Weather is advisory: getTripWeather never throws and reports "unavailable" instead.
+    const weather = await getTripWeather(trip.input.destination, trip.input.startDate, trip.input.endDate);
+    return jsonOk({ trip, weather });
   } catch (error) {
     console.error("[api/trips/:id] load failed:", error);
     return jsonError("Could not load this trip right now. Please try again.", 500);

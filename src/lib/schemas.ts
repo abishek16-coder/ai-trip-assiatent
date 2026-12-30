@@ -188,8 +188,21 @@ export const skippedPlaceSchema = z.object({
 export type Place = z.infer<typeof placeSchema>;
 export type SkippedPlace = z.infer<typeof skippedPlaceSchema>;
 
-export const tripSourceSchema = z.enum(["gemini", "mock"]);
+/**
+ * "gemini" is kept only so older saved trips still parse; new AI trips are
+ * labelled with the provider that actually generated them ("openrouter" or
+ * "groq" after the fallback).
+ */
+export const tripSourceSchema = z.enum(["openrouter", "groq", "gemini", "mock"]);
 export type TripSource = z.infer<typeof tripSourceSchema>;
+
+export const tripRouteSchema = z.object({
+  day: z.number().int().min(1),
+  /** Ordered [lat, lon] points of the road route returned by Geoapify Routing. */
+  coordinates: z.array(z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)])).min(2),
+  provider: z.enum(["geoapify", "mapbox", "google"]),
+});
+export type TripRoute = z.infer<typeof tripRouteSchema>;
 
 export const tripSchema = z.object({
   id: z.string().min(8).max(80),
@@ -205,6 +218,8 @@ export const tripSchema = z.object({
   budget: budgetSummarySchema,
   places: z.array(placeSchema),
   skippedPlaces: z.array(skippedPlaceSchema),
+  /** Optional road-route geometry per day (Geoapify Routing, live mode only). */
+  routes: z.array(tripRouteSchema).max(MAX_TRIP_DAYS).optional().default([]),
   shareToken: z.string().nullable(),
   shareCreatedAt: z.string().nullable(),
 });

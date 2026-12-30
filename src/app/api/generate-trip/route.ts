@@ -5,7 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { tripInputSchema } from "@/lib/schemas";
 import { describeAiFailure, generateAndSaveTrip } from "@/lib/trips-service";
 
-// Geocoding all stops can take a while for long trips (Nominatim allows max 1 request/second).
+// Geocoding + routing all stops can take a while on long trips (Geoapify allows 5 requests/second).
 export const maxDuration = 120;
 
 export async function POST(request: Request) {

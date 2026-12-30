@@ -91,15 +91,38 @@ function isOneOf<T extends string>(list: readonly T[], value: unknown): value is
   return typeof value === "string" && (list as readonly string[]).includes(value);
 }
 
+/** Applies destination / date hints passed from the hero search or destination cards. */
+function applyQueryOverrides(draft: Draft): Draft {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const destination = params.get("destination")?.trim();
+    const startDate = params.get("startDate");
+    const endDate = params.get("endDate");
+    const iso = /^\d{4}-\d{2}-\d{2}$/;
+    const next = { ...draft };
+    if (destination) next.destination = destination.slice(0, 120);
+    if (startDate && iso.test(startDate)) {
+      next.startDate = startDate;
+      if (next.endDate < startDate) next.endDate = startDate;
+    }
+    if (endDate && iso.test(endDate) && endDate >= next.startDate) {
+      next.endDate = endDate;
+    }
+    return next;
+  } catch {
+    return draft;
+  }
+}
+
 function loadDraft(): Draft {
   const base = defaultDraft();
   try {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
-    if (!raw) return base;
+    if (!raw) return applyQueryOverrides(base);
     const parsed = JSON.parse(raw) as Record<string, unknown> | null;
-    if (!parsed || typeof parsed !== "object") return base;
+    if (!parsed || typeof parsed !== "object") return applyQueryOverrides(base);
     const str = (key: keyof Draft, fallback: string) => (typeof parsed[key] === "string" ? (parsed[key] as string) : fallback);
-    return {
+    return applyQueryOverrides({
       startCity: str("startCity", base.startCity),
       destination: str("destination", base.destination),
       startDate: str("startDate", base.startDate),
@@ -116,9 +139,9 @@ function loadDraft(): Draft {
       transportPreference: isOneOf(TRANSPORT_PREFERENCES, parsed.transportPreference)
         ? parsed.transportPreference
         : base.transportPreference,
-    };
+    });
   } catch {
-    return base;
+    return applyQueryOverrides(base);
   }
 }
 
@@ -193,10 +216,12 @@ export default function PlanPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6" aria-busy="true">
-        <div className="h-6 w-36 animate-pulse rounded-md bg-muted" />
-        <div className="mt-4 h-10 w-72 max-w-full animate-pulse rounded-lg bg-muted" />
-        <div className="mt-8 h-80 animate-pulse rounded-2xl bg-muted" />
+      <div className="container-page max-w-4xl py-12 sm:py-16" aria-busy="true" aria-label="Loading trip planner">
+        <div className="skeleton h-4 w-36" />
+        <div className="skeleton mt-4 h-11 w-80 max-w-full" />
+        <div className="skeleton mt-3 h-4 w-full max-w-lg" />
+        <div className="skeleton mt-8 h-14 w-full rounded-xl" />
+        <div className="skeleton mt-6 h-96 w-full rounded-2xl" />
       </div>
     );
   }
@@ -208,28 +233,31 @@ export default function PlanPage() {
 
 function SignInGate() {
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center px-4 py-14 text-center sm:py-20">
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-        <MapPin className="size-6" aria-hidden="true" />
-      </span>
-      <h1 className="mt-5 text-3xl font-semibold sm:text-4xl">Sign in to start planning</h1>
-      <p className="mt-3 max-w-md text-muted-foreground">
-        Your itinerary is saved to your account so you can come back to it, edit it, share a read-only link and send a
-        booking request.
-      </p>
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-        <Button asChild size="lg" className="h-11 px-6">
-          <Link href="/login?next=/plan">
-            Sign in to continue <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
-        <Button asChild variant="outline" size="lg" className="h-11 px-6">
-          <Link href="/">Back to home</Link>
-        </Button>
+    <div className="relative flex flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:py-24">
+      <div className="atlas-grid pointer-events-none absolute inset-0 -z-10 opacity-50" aria-hidden="true" />
+      <div className="max-w-lg rounded-2xl border border-border bg-card/85 px-6 py-10 shadow-[0_28px_60px_-40px_color-mix(in_oklab,var(--foreground),transparent)] backdrop-blur-sm sm:px-10">
+        <span className="mx-auto flex size-12 items-center justify-center rounded-full border border-border bg-background text-primary">
+          <MapPin className="size-5" aria-hidden="true" />
+        </span>
+        <h1 className="type-h3 mt-6">Sign in to start planning</h1>
+        <p className="measure mx-auto mt-3 text-[15px] leading-relaxed text-muted-foreground">
+          Your itinerary is saved to your account so you can come back to it, edit it, share a read-only link and send
+          a booking request.
+        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          <Button asChild size="lg" className="h-12 px-6">
+            <Link href="/login?next=/plan">
+              Sign in to continue <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="lg" className="h-12 px-6">
+            <Link href="/">Back to home</Link>
+          </Button>
+        </div>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground" data-testid="plan-gate-note">
+          No accounts database configured yet? Demo mode lets you sign in with any email to try the full flow.
+        </p>
       </div>
-      <p className="mt-5 text-xs text-muted-foreground" data-testid="plan-gate-note">
-        No Firebase keys yet? Demo mode lets you sign in with any email to try the full flow.
-      </p>
     </div>
   );
 }
@@ -391,29 +419,30 @@ function PlanWizard() {
 
   return (
     <div className="relative flex-1">
-      <div className="dotted-grid pointer-events-none absolute inset-0 -z-10 opacity-50" aria-hidden="true" />
-      <div ref={topRef} className="mx-auto w-full max-w-3xl scroll-mt-24 px-4 py-8 sm:px-6 sm:py-12">
-        <div className="flex flex-col gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-chart-2">
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] opacity-50" aria-hidden="true" />
+      <div ref={topRef} className="container-page max-w-4xl scroll-mt-24 py-10 sm:py-14">
+        <div className="flex flex-col gap-3">
+          <span className="eyebrow flex items-center gap-3 text-muted-foreground">
+            <span className="h-px w-8 bg-accent" aria-hidden="true" />
             <Route className="size-3.5" aria-hidden="true" /> Trip planner
           </span>
-          <h1 className="text-3xl font-semibold sm:text-4xl">Plan your next trip</h1>
-          <p className="max-w-xl text-muted-foreground">
+          <h1 className="type-h2">Plan your next trip</h1>
+          <p className="measure text-[15px] leading-relaxed text-muted-foreground sm:text-base">
             Answer a few quick questions. We turn them into a day-by-day itinerary with an estimated budget for the
             whole group and a map of the stops.
           </p>
         </div>
 
         {/* Stepper */}
-        <ol className="mt-7 grid grid-cols-4 gap-2" aria-label="Planning steps">
+        <ol className="mt-10 grid grid-cols-4 gap-2 sm:gap-4" aria-label="Planning steps">
           {STEPS.map((item, index) => {
             const state = index < step ? "done" : index === step ? "current" : "upcoming";
             const clickable = index < step && !submitting;
             return (
-              <li key={item.id} className="flex flex-col gap-1.5">
+              <li key={item.id} className="flex flex-col gap-2">
                 <div
-                  className={`h-1.5 rounded-full transition-colors ${
-                    state === "upcoming" ? "bg-border" : state === "current" ? "bg-chart-2" : "bg-primary"
+                  className={`h-1 rounded-full transition-colors duration-300 ${
+                    state === "upcoming" ? "bg-border" : state === "current" ? "bg-accent" : "bg-primary"
                   }`}
                   aria-hidden="true"
                 />
@@ -422,42 +451,43 @@ function PlanWizard() {
                   disabled={!clickable}
                   onClick={() => clickable && goToStep(index)}
                   aria-current={state === "current" ? "step" : undefined}
-                  className={`flex items-center gap-1.5 text-left text-xs font-medium sm:text-sm ${
+                  aria-label={`Step ${index + 1}: ${item.label}${state === "done" ? " (completed)" : ""}`}
+                  className={`flex items-center gap-2 rounded-md text-left text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring sm:text-sm ${
                     state === "current"
                       ? "text-foreground"
                       : state === "done"
-                        ? "text-primary hover:underline"
+                        ? "text-foreground hover:text-primary"
                         : "text-muted-foreground"
                   } ${clickable ? "cursor-pointer" : "cursor-default"}`}
                 >
                   <span
-                    className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                    className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
                       state === "done"
                         ? "bg-primary text-primary-foreground"
                         : state === "current"
-                          ? "bg-chart-2 text-white"
-                          : "bg-muted text-muted-foreground"
+                          ? "bg-accent text-accent-foreground"
+                          : "border border-border bg-background text-muted-foreground"
                     }`}
                   >
-                    {state === "done" ? <Check className="size-3" aria-hidden="true" /> : index + 1}
+                    {state === "done" ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
                   </span>
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate max-sm:sr-only">{item.label}</span>
                 </button>
               </li>
             );
           })}
         </ol>
 
-        <Card className="paper-shadow mt-6 rounded-2xl border border-border/80">
-          <CardHeader className="border-b border-border/70 px-5 py-4 sm:px-7">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <Card className="mt-8 gap-0 rounded-2xl border border-border bg-card py-0 shadow-[0_30px_70px_-50px_color-mix(in_oklab,var(--foreground),transparent)]">
+          <CardHeader className="border-b border-border px-5 py-5 sm:px-8 sm:py-6">
+            <p className="eyebrow text-muted-foreground">
               Step {step + 1} of {STEPS.length}
             </p>
-            <CardTitle className="text-xl sm:text-2xl">{STEPS[step].label}</CardTitle>
-            <p className="text-sm text-muted-foreground">{STEPS[step].hint}</p>
+            <CardTitle className="type-h4 mt-1">{STEPS[step].label}</CardTitle>
+            <p className="mt-1 text-sm text-muted-foreground">{STEPS[step].hint}</p>
           </CardHeader>
 
-          <CardContent className="px-5 py-6 sm:px-7">
+          <CardContent className="px-5 py-6 sm:px-8 sm:py-8">
             {submitting ? (
               <GeneratingPanel
                 destination={draft.destination.trim() || "your destination"}
@@ -465,9 +495,9 @@ function PlanWizard() {
                 index={progressIndex}
               />
             ) : (
-              <>
+              <div key={step} className="animate-rise">
                 {step === 0 ? (
-                  <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="grid gap-6 sm:grid-cols-2">
                     <Field
                       id="start-city"
                       label="Starting city"
@@ -621,19 +651,19 @@ function PlanWizard() {
                               aria-checked={selected}
                               onClick={() => update("travelType", option.value)}
                               data-testid={`travel-type-${option.value}`}
-                              className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                              className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.99] ${
                                 selected
-                                  ? "border-primary bg-primary/5 ring-1 ring-primary"
-                                  : "border-border bg-background/60 hover:bg-muted/60"
+                                  ? "border-accent bg-amber-soft/70 shadow-[0_0_0_1px_var(--accent)]"
+                                  : "border-border bg-background/50 hover:border-foreground/25 hover:bg-muted/50"
                               }`}
                             >
                               <span
-                                className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border ${
-                                  selected ? "border-primary bg-primary" : "border-input"
+                                className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                  selected ? "border-accent-foreground/70 bg-accent" : "border-input bg-card"
                                 }`}
                                 aria-hidden="true"
                               >
-                                {selected ? <span className="size-1.5 rounded-full bg-primary-foreground" /> : null}
+                                {selected ? <span className="size-1.5 rounded-full bg-accent-foreground" /> : null}
                               </span>
                               <span>
                                 <span className="block text-sm font-medium text-foreground">{option.label}</span>
@@ -668,10 +698,10 @@ function PlanWizard() {
                               aria-checked={selected}
                               onClick={() => toggleInterest(option.value)}
                               data-testid={`interest-${option.value}`}
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm transition-[border-color,background-color,color,transform] duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.97] ${
                                 selected
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border bg-background/60 text-foreground hover:bg-muted/60"
+                                  ? "border-accent bg-accent font-medium text-accent-foreground"
+                                  : "border-border bg-background/50 text-foreground hover:border-foreground/25 hover:bg-muted/50"
                               }`}
                             >
                               {selected ? <Check className="size-3.5" aria-hidden="true" /> : null}
@@ -685,7 +715,7 @@ function PlanWizard() {
                 ) : null}
 
                 {step === 2 ? (
-                  <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="grid gap-6 sm:grid-cols-2">
                     <Field
                       id="food-preference"
                       label="Food preference"
@@ -779,11 +809,11 @@ function PlanWizard() {
 
                 {step === 3 ? (
                   <div className="flex flex-col gap-5">
-                    <div className="rounded-xl border border-border bg-muted/40 p-4 sm:p-5" data-testid="review-summary">
+                    <div className="rounded-xl border border-border bg-muted/40 p-5 sm:p-6" data-testid="review-summary">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Your trip</p>
-                          <h3 className="mt-1 text-2xl font-semibold">
+                          <p className="eyebrow text-muted-foreground">Your trip</p>
+                          <h3 className="type-h4 mt-1.5">
                             {draft.destination.trim() || "Destination"}
                           </h3>
                           <p className="mt-1 text-sm text-muted-foreground">
@@ -858,17 +888,17 @@ function PlanWizard() {
                     </div>
 
                     {status.mockAI ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-dashed border-chart-2/50 bg-chart-2/10 px-4 py-3 text-xs leading-relaxed">
-                        <Sparkles className="mt-0.5 size-3.5 shrink-0 text-chart-2" aria-hidden="true" />
+                      <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-accent/70 bg-amber-soft/60 px-4 py-3 text-xs leading-relaxed">
+                        <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
                         <p>
-                          <span className="font-semibold">Sample itinerary mode.</span> Gemini is not configured, so this
-                          will create a clearly-labelled sample plan from these inputs instead of calling an AI model.
-                          Budget totals are still calculated for real.
+                          <span className="font-semibold">Sample itinerary mode.</span> AI generation is not configured
+                          or unavailable, so this will create a clearly-labelled sample plan from these inputs. Budget
+                          totals are still calculated for real.
                         </p>
                       </div>
                     ) : (
                       <p className="text-xs leading-relaxed text-muted-foreground">
-                        Your itinerary is generated by {status.aiModel ?? "Gemini"} from these details, then checked for
+                        Your itinerary is generated by {status.aiModel ?? "AI"} from these details, then checked for
                         structure and costs. Prices and timings are estimates, not bookings.
                       </p>
                     )}
@@ -891,12 +921,12 @@ function PlanWizard() {
                     ) : null}
                   </div>
                 ) : null}
-              </>
+              </div>
             )}
           </CardContent>
 
           {!submitting ? (
-            <div className="flex flex-col-reverse gap-2 border-t border-border/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+            <div className="flex flex-col-reverse gap-2 border-t border-border bg-muted/30 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-5">
               {step > 0 ? (
                 <Button type="button" variant="ghost" onClick={() => goToStep(step - 1)} data-testid="prev-step">
                   <ArrowLeft aria-hidden="true" /> Back
@@ -906,14 +936,14 @@ function PlanWizard() {
               )}
 
               {step < STEPS.length - 1 ? (
-                <Button type="button" size="lg" className="h-10 px-5" onClick={handleContinue} data-testid="next-step">
+                <Button type="button" size="lg" className="h-11 px-6" onClick={handleContinue} data-testid="next-step">
                   Continue <ArrowRight aria-hidden="true" />
                 </Button>
               ) : (
                 <Button
                   type="button"
                   size="lg"
-                  className="h-10 px-5"
+                  className="h-11 px-6"
                   onClick={() => void handleGenerate()}
                   data-testid="generate-trip"
                 >
@@ -950,15 +980,15 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`flex flex-col gap-1.5 ${className ?? ""}`}>
-      <Label htmlFor={id} className="gap-1.5 text-sm">
-        {icon}
+    <div className={`flex flex-col gap-2 ${className ?? ""}`}>
+      <Label htmlFor={id} className="gap-1.5 text-[13px] font-medium text-foreground">
+        <span className="text-primary">{icon}</span>
         {label}
       </Label>
       {children}
       {error ? (
-        <p role="alert" className="flex items-start gap-1 text-xs text-destructive">
-          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" /> {error}
+        <p role="alert" className="flex items-start gap-1.5 text-xs leading-relaxed text-destructive">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {error}
         </p>
       ) : hint ? (
         <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
@@ -989,7 +1019,7 @@ function NativeSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={invalid || undefined}
-        className="h-10 w-full appearance-none rounded-lg border border-input bg-background px-3 pr-9 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
+        className="h-10 w-full appearance-none rounded-lg border border-input bg-card/70 px-3 pr-9 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-200 hover:border-foreground/25 focus-visible:border-ring focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-4 aria-invalid:ring-destructive/15 dark:bg-input/30"
         {...props}
       >
         {children}
@@ -1032,45 +1062,92 @@ function ReviewRow({
 }
 
 function GeneratingPanel({ destination, message, index }: { destination: string; message: string; index: number }) {
+  const progress = Math.min(100, ((index + 1) / GENERATING_MESSAGES.length) * 100);
   return (
-    <div className="flex flex-col items-center py-8 text-center" role="status" aria-live="polite" data-testid="generating-panel">
-      <div className="relative flex size-20 items-center justify-center">
-        <span className="absolute inset-0 animate-ping rounded-full bg-chart-2/20" aria-hidden="true" />
-        <span className="relative flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <LoaderCircle className="size-7 animate-spin" aria-hidden="true" />
+    <div className="flex flex-col items-center py-4 text-center sm:py-6" role="status" aria-live="polite" data-testid="generating-panel">
+      <div className="relative flex size-16 items-center justify-center">
+        <span className="absolute inset-0 rounded-full border border-accent/40" aria-hidden="true" />
+        <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-accent animate-spin [animation-duration:1.6s]" aria-hidden="true" />
+        <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <Sparkles className="size-5" aria-hidden="true" />
         </span>
       </div>
-      <h2 className="mt-6 text-2xl font-semibold">Planning your trip to {destination}</h2>
-      <p className="mt-2 max-w-md text-sm text-muted-foreground">
+      <h2 className="type-h4 mt-5">Planning your trip to {destination}</h2>
+      <p className="measure mt-2 text-sm leading-relaxed text-muted-foreground">
         This usually takes 10–30 seconds. Longer trips can take up to a minute while we look up places for the map.
         Please keep this tab open.
       </p>
-      <div className="mt-6 w-full max-w-sm" aria-hidden="true">
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+
+      <div className="mt-7 w-full max-w-sm">
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+          aria-label="Itinerary generation progress"
+        >
           <div
-            className="h-full rounded-full bg-chart-2 transition-all duration-700 ease-out"
-            style={{ width: `${Math.min(100, ((index + 1) / GENERATING_MESSAGES.length) * 100)}%` }}
+            className="h-full rounded-full bg-accent transition-[width] duration-700 ease-out"
+            style={{ width: `${progress}%` }}
           />
         </div>
-        <p className="mt-3 text-sm font-medium text-foreground">{message}</p>
+        <p className="mt-3 text-sm font-medium text-foreground" aria-live="polite">
+          {message}
+        </p>
       </div>
-      <ol className="mt-5 flex w-full max-w-sm flex-col gap-1.5 text-left text-xs">
+
+      <ol className="mt-5 flex w-full max-w-sm flex-col gap-2 text-left text-xs">
         {GENERATING_MESSAGES.map((item, itemIndex) => (
           <li
             key={item}
-            className={`flex items-center gap-2 ${
-              itemIndex < index ? "text-primary" : itemIndex === index ? "font-medium text-foreground" : "text-muted-foreground/70"
+            className={`flex items-center gap-2.5 transition-colors ${
+              itemIndex < index
+                ? "text-foreground"
+                : itemIndex === index
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground/70"
             }`}
           >
             {itemIndex < index ? (
-              <Check className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <Check className="size-2.5" aria-hidden="true" />
+              </span>
             ) : (
-              <span className={`size-1.5 shrink-0 rounded-full ${itemIndex === index ? "bg-chart-2" : "bg-border"}`} aria-hidden="true" />
+              <span
+                className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
+                  itemIndex === index ? "border-accent bg-accent/20" : "border-border"
+                }`}
+                aria-hidden="true"
+              >
+                {itemIndex === index ? <LoaderCircle className="size-2.5 animate-spin" /> : null}
+              </span>
             )}
             {item}
           </li>
         ))}
       </ol>
+
+      {/* Skeleton preview of the itinerary being written */}
+      <div className="mt-8 grid w-full gap-3 sm:grid-cols-2" aria-hidden="true">
+        {[0, 1].map((card) => (
+          <div key={card} className="rounded-xl border border-border bg-background/60 p-4 text-left">
+            <div className="flex items-center gap-3">
+              <div className="skeleton size-9 rounded-lg" />
+              <div className="flex-1 space-y-2">
+                <div className="skeleton h-3 w-2/3" />
+                <div className="skeleton h-2.5 w-1/3" />
+              </div>
+            </div>
+            <div className="mt-4 space-y-2.5">
+              <div className="skeleton h-2.5 w-full" />
+              <div className="skeleton h-2.5 w-11/12" />
+              <div className="skeleton h-2.5 w-4/5" />
+              <div className="skeleton h-2.5 w-2/3" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

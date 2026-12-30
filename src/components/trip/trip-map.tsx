@@ -5,13 +5,13 @@ import { Map as MapIcon, MapPin, MapPinOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { describeSkippedPlaces } from "@/lib/public-trip";
-import type { Place, SkippedPlace } from "@/lib/schemas";
+import type { Place, SkippedPlace, TripRoute, TripSource } from "@/lib/schemas";
 
 const TripMapInner = dynamic(() => import("./trip-map-inner").then((module) => module.TripMapInner), {
   ssr: false,
   loading: () => (
     <div
-      className="map-grid flex h-[420px] w-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground sm:h-[500px]"
+      className="map-grid flex h-[380px] w-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground sm:h-[460px]"
       role="status"
     >
       <MapIcon className="size-6 animate-pulse text-primary" aria-hidden="true" />
@@ -23,9 +23,10 @@ const TripMapInner = dynamic(() => import("./trip-map-inner").then((module) => m
 export type TripMapProps = {
   places: Place[];
   skippedPlaces: SkippedPlace[];
+  routes?: TripRoute[];
   destination: string;
   startDate: string;
-  source: "gemini" | "mock";
+  source: TripSource;
   /** Optional `${day}:${activityIndex}` → time/cost, used to enrich marker popups. */
   activityInfo?: Record<string, { time: string; cost: number }>;
   title?: string;
@@ -33,17 +34,29 @@ export type TripMapProps = {
 
 /**
  * Map card shared by the owner's trip page and the read-only share page.
- * The Leaflet bundle is only downloaded in the browser (`ssr: false`).
+ * The MapLibre bundle is only downloaded in the browser (`ssr: false`).
  */
-export function TripMap({ places, skippedPlaces, destination, startDate, source, activityInfo, title }: TripMapProps) {
+export function TripMap({
+  places,
+  skippedPlaces,
+  routes = [],
+  destination,
+  startDate,
+  source,
+  activityInfo,
+  title,
+}: TripMapProps) {
   const skippedNote = describeSkippedPlaces(skippedPlaces);
   const approximateCount = places.filter((place) => place.approximate).length;
+  const hasRoutes = routes.length > 0;
 
   return (
-    <Card className="overflow-hidden rounded-2xl border border-border/80 print:hidden" data-testid="trip-map-card">
+    <Card className="gap-0 overflow-hidden rounded-2xl border border-border py-0 paper-shadow print:hidden" data-testid="trip-map-card">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <MapIcon className="size-4 text-primary" aria-hidden="true" />
+        <CardTitle className="flex items-center gap-2 font-heading text-lg font-semibold">
+          <span className="flex size-8 items-center justify-center rounded-full border border-border bg-background text-primary">
+            <MapIcon className="size-4" aria-hidden="true" />
+          </span>
           {title ?? "Map of your stops"}
         </CardTitle>
         <Badge variant="secondary" className="h-auto px-2.5 py-1 text-xs font-medium">
@@ -57,6 +70,7 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
           <>
             <TripMapInner
               places={places}
+              routes={routes}
               destination={destination}
               startDate={startDate}
               activityInfo={activityInfo}
@@ -68,7 +82,7 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
             >
               <p className="flex items-start gap-2">
                 <span
-                  className="mt-1.5 inline-block h-0 w-7 shrink-0 border-t-2 border-dashed border-chart-2"
+                  className="mt-1.5 inline-block h-0 w-7 shrink-0 border-t-2 border-dashed border-accent"
                   aria-hidden="true"
                 />
                 <span>
@@ -79,18 +93,28 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
               </p>
               {approximateCount > 0 ? (
                 <p className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-chart-2" aria-hidden="true" />
+                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
                   <span>
-                    Sample plan: {approximateCount} pin{approximateCount === 1 ? " is" : "s are"} placed at illustrative
-                    offsets around {destination}. They show roughly where stops cluster, not exact addresses.
+                    {approximateCount} pin{approximateCount === 1 ? " is" : "s are"} placed at illustrative offsets
+                    around {destination} because exact coordinates were not geocoded. They show roughly where stops
+                    cluster, not exact addresses.
                   </span>
                 </p>
               ) : null}
-              {source === "gemini" ? (
+              {hasRoutes ? (
                 <p className="flex items-start gap-2">
                   <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Locations come from OpenStreetMap search results and may point to the neighbourhood or landmark
+                    <span className="font-medium text-foreground">Solid route lines</span> come from Geoapify routing
+                    as driving estimates between stops — check local directions and timings before travelling.
+                  </span>
+                </p>
+              ) : null}
+              {source !== "mock" ? (
+                <p className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Locations come from Geoapify place-search results and may point to the neighbourhood or landmark
                     rather than the exact entrance. Always confirm with the venue.
                   </span>
                 </p>
@@ -102,7 +126,7 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
             className="map-grid flex min-h-56 flex-col items-center justify-center gap-2 px-5 py-10 text-center"
             data-testid="map-empty"
           >
-            <span className="flex size-12 items-center justify-center rounded-2xl bg-background/80 text-muted-foreground ring-1 ring-border">
+            <span className="flex size-12 items-center justify-center rounded-full bg-background/80 text-muted-foreground ring-1 ring-border">
               <MapPinOff className="size-5" aria-hidden="true" />
             </span>
             <p className="font-medium text-foreground">No places could be plotted for this trip</p>
@@ -115,7 +139,7 @@ export function TripMap({ places, skippedPlaces, destination, startDate, source,
 
         {skippedNote ? (
           <div
-            className="border-t border-amber-600/25 bg-amber-500/10 px-5 py-3.5 text-xs leading-relaxed text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-100"
+            className="border-t border-accent/40 bg-amber-soft/50 px-5 py-3.5 text-xs leading-relaxed text-foreground"
             data-testid="map-skipped-notice"
           >
             <p className="flex items-start gap-2 font-medium">

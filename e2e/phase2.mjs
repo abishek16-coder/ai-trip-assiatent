@@ -137,8 +137,11 @@ try {
   }
 
   // 9. Reload persistence in mock store
-  await page.reload({ waitUntil: "networkidle" });
-  await page.getByTestId("trip-title").waitFor();
+  // MapLibre's long-lived worker keeps Playwright's "networkidle" from settling on map pages,
+  // so wait for DOM + the trip view + the map instead.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByTestId("trip-title").waitFor({ timeout: 20000 });
+  await page.getByTestId("trip-map-canvas").waitFor({ timeout: 20000 });
   if ((await page.getByTestId("trip-title").innerText()) !== title) throw new Error("Trip changed after reload");
   step("trip persists across reload (server store)");
 

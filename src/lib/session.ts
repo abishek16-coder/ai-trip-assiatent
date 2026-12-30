@@ -1,13 +1,26 @@
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getRuntimeConfig } from "./env";
 import { hmacBase64Url, safeStringEqual, sha256Hex } from "./ids";
 
 /**
- * Demo-mode session cookie helpers. Used ONLY when Firebase is not configured
- * (mock mode). Live mode verifies Firebase ID tokens instead.
+ * Session cookie & password helpers.
+ * - Live mode: signed HMAC session cookie (`rw_session`) verified with AUTH_SECRET.
+ * - Mock mode: signed HMAC session cookie (`rw_mock_session`) used when DB/AUTH_SECRET are unset.
  */
 
+export const SESSION_COOKIE = "rw_session";
 export const MOCK_SESSION_COOKIE = "rw_mock_session";
+export const OAUTH_STATE_COOKIE = "rw_oauth_state";
 export const MOCK_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+
+export type LiveSession = {
+  uid: string;
+  email: string;
+  name: string;
+  picture: string | null;
+  provider: "google" | "password";
+  iat: number;
+};
 
 export type MockSession = {
   email: string;
@@ -21,8 +34,52 @@ function mockSecret(): string {
   return configured && configured.length >= 16 ? configured : "roamwise-mock-mode-local-session-secret";
 }
 
+function liveSecret(): string {
+  const secret = getRuntimeConfig().authSecret;
+  if (!secret) throw new Error("AUTH_SECRET is not configured.");
+  return secret;
+}
+
 export function mockUid(email: string): string {
   return `mock_${sha256Hex(email.trim().toLowerCase()).slice(0, 20)}`;
+}
+
+export function createLiveSessionToken(session: Omit<LiveSession, "iat">): string {
+  const payload: LiveSession = { ...session, iat: Date.now() };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return `${encoded}.${hmacBase64Url(encoded, liveSecret())}`;
+}
+
+export function verifyLiveSessionToken(token: string | null | undefined): LiveSession | null {
+  if (!token) return null;
+  const secret = getRuntimeConfig().authSecret;
+  if (!secret) return null;
+  const [encoded, signature] = token.split(".");
+  if (!encoded || !signature) return null;
+  const expected = hmacBase64Url(encoded, secret);
+  if (!safeStringEqual(signature, expected)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Partial<LiveSession>;
+    if (
+      typeof parsed.uid !== "string" ||
+      typeof parsed.email !== "string" ||
+      typeof parsed.name !== "string" ||
+      typeof parsed.iat !== "number"
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.iat > MOCK_SESSION_MAX_AGE_SECONDS * 1000) return null;
+    return {
+      uid: parsed.uid,
+      email: parsed.email,
+      name: parsed.name,
+      picture: typeof parsed.picture === "string" ? parsed.picture : null,
+      provider: parsed.provider === "google" ? "google" : "password",
+      iat: parsed.iat,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function createMockSessionToken(email: string, name: string): string {
@@ -48,6 +105,21 @@ export function verifyMockSessionToken(token: string | null | undefined): MockSe
   } catch {
     return null;
   }
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, keyHex] = storedHash.split(":");
+  if (!salt || !keyHex) return false;
+  const expected = Buffer.from(keyHex, "hex");
+  const actual = scryptSync(password, salt, 64);
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
 }
 
 export function readCookie(cookieHeader: string | null, name: string): string | null {

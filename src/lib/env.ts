@@ -1,53 +1,75 @@
 /**
  * Server-side runtime configuration and mock-mode detection.
  *
- * The app must run with zero API keys. Every external integration (Firebase,
- * Gemini, Gmail) falls back to a clearly-labelled mock when its configuration
- * is missing. `MOCK_MODE=true` forces every integration into mock mode.
+ * The app must run with zero API keys. Every external integration
+ * (Gemini/OpenRouter/Groq, Google Places, Mapbox, Open-Meteo, Neon Postgres,
+ * Google OAuth, Gmail) falls back to a clearly-labelled mock when its
+ * configuration is missing. `MOCK_MODE=true` forces every integration into
+ * mock mode.
  */
 
-export type ClientFirebaseConfig = {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  appId: string;
-};
+export type AiProviderName = "gemini" | "openrouter" | "groq";
 
-export type ServiceAccount = {
-  projectId: string;
-  clientEmail: string;
-  privateKey: string;
+export type AiProviderConfig = {
+  provider: AiProviderName;
+  apiKey: string;
+  model: string;
+  /** API base URL without a trailing slash. */
+  baseUrl: string;
 };
 
 export type RuntimeConfig = {
-  /** True when accounts + saved trips run on the in-memory mock instead of Firebase. */
+  /** True when accounts + saved trips run on the in-memory mock instead of Neon Postgres. */
   mock: boolean;
   forcedMock: boolean;
-  missingFirebase: string[];
-  firebaseClient: ClientFirebaseConfig | null;
-  serviceAccount: ServiceAccount | null;
-  aiMode: "gemini" | "mock";
+  databaseUrl: string | null;
+  authSecret: string | null;
+  missingDb: string[];
+
+  googleOAuth: { clientId: string; clientSecret: string } | null;
+  googleOAuthEnabled: boolean;
+
+  /** Configured AI providers in priority order (Gemini, OpenRouter, Groq). */
+  aiProviders: AiProviderConfig[];
+  aiMode: "live" | "mock";
   aiModel: string | null;
-  geminiApiKey: string | null;
+  aiMissing: string[];
+
+  geocodeMode: "google" | "mock";
+  googlePlacesApiKey: string | null;
+  mapboxToken: string | null;
+
+  /** Open-Meteo needs no API key; MOCK_MODE=true forces sample weather. */
+  weatherMode: "open-meteo" | "mock";
+
   emailMode: "gmail" | "mock";
   gmailUser: string | null;
   gmailAppPassword: string | null;
   ownerEmail: string | null;
+  emailMissing: string[];
+
   appUrl: string;
-  nominatimUserAgent: string;
 };
 
 /** Safe subset sent to client components / rendered in the demo banner. */
 export type RuntimeStatus = {
   mockAuth: boolean;
+  googleOAuthEnabled: boolean;
   mockAI: boolean;
   mockEmail: boolean;
+  mockGeocode: boolean;
+  mockWeather: boolean;
   forcedMock: boolean;
   aiModel: string | null;
   aiMissing: string[];
   emailMissing: string[];
-  firebaseMissing: string[];
+  dbMissing: string[];
 };
+
+const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+const OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";
+const GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 
 function readEnv(name: string): string | null {
   const value = process.env[name];
@@ -56,121 +78,139 @@ function readEnv(name: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function readFirebaseClientConfig(): { config: ClientFirebaseConfig | null; missing: string[] } {
-  const apiKey = readEnv("NEXT_PUBLIC_FIREBASE_API_KEY");
-  const authDomain = readEnv("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
-  const projectId = readEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-  const appId = readEnv("NEXT_PUBLIC_FIREBASE_APP_ID");
+function stripTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function readAiProviders(): { providers: AiProviderConfig[]; missing: string[] } {
   const missing: string[] = [];
-  if (!apiKey) missing.push("NEXT_PUBLIC_FIREBASE_API_KEY");
-  if (!authDomain) missing.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
-  if (!projectId) missing.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-  if (!appId) missing.push("NEXT_PUBLIC_FIREBASE_APP_ID");
-  if (missing.length > 0) return { config: null, missing };
-  return { config: { apiKey: apiKey!, authDomain: authDomain!, projectId: projectId!, appId: appId! }, missing };
+  const providers: AiProviderConfig[] = [];
+
+  const geminiKey = readEnv("GEMINI_API_KEY");
+  const geminiModel = readEnv("GEMINI_MODEL") ?? GEMINI_DEFAULT_MODEL;
+  if (geminiKey) {
+    providers.push({
+      provider: "gemini",
+      apiKey: geminiKey,
+      model: geminiModel,
+      baseUrl: stripTrailingSlash(readEnv("GEMINI_BASE_URL") ?? GEMINI_DEFAULT_BASE_URL),
+    });
+  } else {
+    missing.push("GEMINI_API_KEY");
+  }
+
+  const openrouterKey = readEnv("OPENROUTER_API_KEY");
+  const openrouterModel = readEnv("OPENROUTER_MODEL");
+  if (openrouterKey && openrouterModel) {
+    providers.push({
+      provider: "openrouter",
+      apiKey: openrouterKey,
+      model: openrouterModel,
+      baseUrl: stripTrailingSlash(readEnv("OPENROUTER_BASE_URL") ?? OPENROUTER_DEFAULT_BASE_URL),
+    });
+  }
+
+  const groqKey = readEnv("GROQ_API_KEY");
+  const groqModel = readEnv("GROQ_MODEL");
+  if (groqKey && groqModel) {
+    providers.push({
+      provider: "groq",
+      apiKey: groqKey,
+      model: groqModel,
+      baseUrl: stripTrailingSlash(readEnv("GROQ_BASE_URL") ?? GROQ_DEFAULT_BASE_URL),
+    });
+  }
+
+  return { providers, missing };
 }
 
-function normalizePrivateKey(key: string): string {
-  return key.replace(/\\n/g, "\n");
+function providerDisplayName(provider: AiProviderName): string {
+  if (provider === "gemini") return "Gemini";
+  if (provider === "openrouter") return "OpenRouter";
+  return "Groq";
 }
 
-function readServiceAccount(): ServiceAccount | null {
-  const json = readEnv("FIREBASE_SERVICE_ACCOUNT_JSON");
-  if (json) {
-    try {
-      const parsed = JSON.parse(json) as Record<string, unknown>;
-      const projectId = parsed.project_id;
-      const clientEmail = parsed.client_email;
-      const privateKey = parsed.private_key;
-      if (typeof projectId === "string" && typeof clientEmail === "string" && typeof privateKey === "string") {
-        return { projectId, clientEmail, privateKey: normalizePrivateKey(privateKey) };
-      }
-    } catch (error) {
-      console.warn("[env] FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON:", (error as Error).message);
-    }
-  }
-  const projectId = readEnv("FIREBASE_PROJECT_ID");
-  const clientEmail = readEnv("FIREBASE_CLIENT_EMAIL");
-  const privateKey = readEnv("FIREBASE_PRIVATE_KEY");
-  if (projectId && clientEmail && privateKey) {
-    return { projectId, clientEmail, privateKey: normalizePrivateKey(privateKey) };
-  }
-  return null;
+function describeAiModel(providers: AiProviderConfig[]): string | null {
+  const [primary, fallback] = providers;
+  if (!primary) return null;
+  const label = `${primary.model} via ${providerDisplayName(primary.provider)}`;
+  return fallback ? `${label} (fallback: ${providerDisplayName(fallback.provider)})` : label;
 }
 
 export function getRuntimeConfig(): RuntimeConfig {
   const forcedMock = (readEnv("MOCK_MODE") ?? "").toLowerCase() === "true";
-  const { config: firebaseClient, missing: clientMissing } = readFirebaseClientConfig();
-  const serviceAccount = readServiceAccount();
 
-  const missingFirebase = [...clientMissing];
-  if (!serviceAccount) {
-    missingFirebase.push(
-      "FIREBASE_SERVICE_ACCOUNT_JSON (or FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY)",
-    );
-  }
+  const databaseUrl = readEnv("DATABASE_URL");
+  const authSecret = readEnv("AUTH_SECRET");
+  const missingDb: string[] = [];
+  if (!databaseUrl) missingDb.push("DATABASE_URL");
+  if (!authSecret || authSecret === "generate_a_long_random_secret") missingDb.push("AUTH_SECRET");
 
-  // Accounts + trips only run on Firebase when BOTH the browser SDK config and
-  // the server Admin credentials exist. Anything less would half-work.
-  const mock = forcedMock || missingFirebase.length > 0 || !firebaseClient || !serviceAccount;
+  const mock = forcedMock || missingDb.length > 0 || !databaseUrl || !authSecret;
 
-  const geminiApiKey = readEnv("GEMINI_API_KEY");
-  const aiModel = readEnv("GEMINI_MODEL");
-  const aiMode: "gemini" | "mock" = forcedMock || !geminiApiKey || !aiModel ? "mock" : "gemini";
+  const googleClientId = readEnv("GOOGLE_CLIENT_ID");
+  const googleClientSecret = readEnv("GOOGLE_CLIENT_SECRET");
+  const googleOAuth =
+    !mock && googleClientId && googleClientSecret
+      ? { clientId: googleClientId, clientSecret: googleClientSecret }
+      : null;
+
+  const { providers: aiProviders, missing: aiMissing } = readAiProviders();
+  const aiMode: "live" | "mock" = forcedMock || aiProviders.length === 0 ? "mock" : "live";
+
+  const googlePlacesApiKey = readEnv("GOOGLE_PLACES_API_KEY");
+  const geocodeMode: "google" | "mock" = forcedMock || !googlePlacesApiKey ? "mock" : "google";
+  const mapboxToken = forcedMock ? null : readEnv("NEXT_PUBLIC_MAPBOX_TOKEN");
+
+  const weatherMode: "open-meteo" | "mock" = forcedMock ? "mock" : "open-meteo";
 
   const gmailUser = readEnv("GMAIL_USER");
   const gmailAppPassword = readEnv("GMAIL_APP_PASSWORD");
-  const ownerEmail = readEnv("OWNER_EMAIL");
-  const emailMode: "gmail" | "mock" = forcedMock || !gmailUser || !gmailAppPassword || !ownerEmail ? "mock" : "gmail";
+  const ownerEmail = readEnv("OWNER_EMAIL") ?? gmailUser;
+  const emailMissing: string[] = [];
+  if (!gmailUser) emailMissing.push("GMAIL_USER");
+  if (!gmailAppPassword) emailMissing.push("GMAIL_APP_PASSWORD");
+  const emailMode: "gmail" | "mock" = forcedMock || emailMissing.length > 0 ? "mock" : "gmail";
 
   const appUrl = (readEnv("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
-  // Nominatim asks for a User-Agent that identifies the application. Avoid
-  // placeholder emails like example.com in the default (they get blocked) —
-  // set NOMINATIM_USER_AGENT with your real contact in production.
-  const nominatimUserAgent =
-    readEnv("NOMINATIM_USER_AGENT") ?? "Roamwise-AI-Trip-Planner/1.0 (self-hosted; set NOMINATIM_USER_AGENT)";
 
   return {
     mock,
     forcedMock,
-    missingFirebase,
-    firebaseClient: mock ? null : firebaseClient,
-    serviceAccount: mock ? null : serviceAccount,
+    databaseUrl: mock ? null : databaseUrl,
+    authSecret: mock ? null : authSecret,
+    missingDb,
+    googleOAuth,
+    googleOAuthEnabled: Boolean(googleOAuth),
+    aiProviders: aiMode === "mock" ? [] : aiProviders,
     aiMode,
-    aiModel,
-    geminiApiKey,
+    aiModel: aiMode === "mock" ? null : describeAiModel(aiProviders),
+    aiMissing,
+    geocodeMode,
+    googlePlacesApiKey: geocodeMode === "google" ? googlePlacesApiKey : null,
+    mapboxToken,
+    weatherMode,
     emailMode,
-    gmailUser,
-    gmailAppPassword,
+    gmailUser: emailMode === "gmail" ? gmailUser : null,
+    gmailAppPassword: emailMode === "gmail" ? gmailAppPassword : null,
     ownerEmail,
+    emailMissing,
     appUrl,
-    nominatimUserAgent,
   };
 }
 
-/** True when accounts, saved trips, sharing, bookings and rate limits use Firebase. */
-export function isFirebaseLive(): boolean {
-  return !getRuntimeConfig().mock;
-}
-
 export function getRuntimeStatus(config: RuntimeConfig = getRuntimeConfig()): RuntimeStatus {
-  const aiMissing: string[] = [];
-  if (!config.geminiApiKey) aiMissing.push("GEMINI_API_KEY");
-  if (!config.aiModel) aiMissing.push("GEMINI_MODEL");
-
-  const emailMissing: string[] = [];
-  if (!config.gmailUser) emailMissing.push("GMAIL_USER");
-  if (!config.gmailAppPassword) emailMissing.push("GMAIL_APP_PASSWORD");
-  if (!config.ownerEmail) emailMissing.push("OWNER_EMAIL");
-
   return {
     mockAuth: config.mock,
+    googleOAuthEnabled: config.googleOAuthEnabled,
     mockAI: config.aiMode === "mock",
     mockEmail: config.emailMode === "mock",
+    mockGeocode: config.geocodeMode === "mock",
+    mockWeather: config.weatherMode === "mock",
     forcedMock: config.forcedMock,
     aiModel: config.aiModel,
-    aiMissing,
-    emailMissing,
-    firebaseMissing: config.missingFirebase,
+    aiMissing: config.aiMissing,
+    emailMissing: config.emailMissing,
+    dbMissing: config.missingDb,
   };
 }

@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { DeleteTripDialog } from "@/components/trip/delete-trip-dialog";
+import { DestinationPhoto } from "@/components/trip/destination-photo";
 import { EditTripDialog } from "@/components/trip/edit-trip-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -219,19 +220,22 @@ export function TripsListClient() {
 
   return (
     <div className="relative flex-1">
-      <div className="dotted-grid pointer-events-none absolute inset-0 -z-10 opacity-40" aria-hidden="true" />
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[320px] opacity-40" aria-hidden="true" />
+      <div className="container-page py-10 sm:py-14">
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-chart-2">Your travel atlas</p>
-            <h1 className="mt-1.5 font-heading text-3xl font-semibold leading-tight sm:text-4xl">My trips</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            <p className="eyebrow flex items-center gap-3 text-muted-foreground">
+              <span className="h-px w-8 bg-accent" aria-hidden="true" />
+              Your travel atlas
+            </p>
+            <h1 className="type-h2 mt-3">My trips</h1>
+            <p className="measure mt-3 text-[15px] leading-relaxed text-muted-foreground">
               {trips.length === 0
                 ? "Every trip you generate is saved here so you can come back, tweak it, share it or print it."
                 : `${trips.length} saved trip${trips.length === 1 ? "" : "s"} on your account. Open one to regenerate a day, edit the budget, share a read-only link or request bookings.`}
             </p>
           </div>
-          <Button asChild size="lg" className="h-11 shrink-0 self-start px-5 sm:self-auto">
+          <Button asChild size="lg" className="h-12 shrink-0 self-start px-6 sm:self-auto">
             <Link href="/plan" data-testid="new-trip-link">
               <Plus aria-hidden="true" /> Plan a new trip
             </Link>
@@ -245,7 +249,7 @@ export function TripsListClient() {
               className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${
                 notice.kind === "error"
                   ? "border-destructive/30 bg-destructive/10 text-destructive"
-                  : "border-chart-1/35 bg-chart-1/10 text-foreground"
+                  : "border-border bg-card text-foreground"
               }`}
               data-testid="trips-notice"
             >
@@ -256,20 +260,20 @@ export function TripsListClient() {
 
         {trips.length === 0 ? (
           <div
-            className="mt-7 overflow-hidden rounded-2xl border border-dashed border-border bg-card paper-shadow"
+            className="mt-9 overflow-hidden rounded-2xl border border-dashed border-border bg-card paper-shadow"
             data-testid="trips-empty"
           >
-            <div className="map-grid flex flex-col items-center gap-3 border-b border-border/70 px-6 py-12 text-center">
-              <span className="flex size-16 items-center justify-center rounded-2xl bg-background text-primary ring-1 ring-border">
-                <Ticket className="size-7" aria-hidden="true" />
+            <div className="map-grid flex flex-col items-center gap-3 border-b border-border/70 px-6 py-14 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full border border-border bg-background text-primary">
+                <Ticket className="size-6" aria-hidden="true" />
               </span>
-              <h2 className="font-heading text-2xl font-semibold">No trips yet</h2>
-              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-                Tell Roamwise where you are dreaming of, how long you have and what you enjoy. In under a minute you
+              <h2 className="type-h3 mt-2">No trips yet</h2>
+              <p className="measure text-[15px] leading-relaxed text-muted-foreground">
+                Tell Payanam where you are dreaming of, how long you have and what you enjoy. In under a minute you
                 will have a day-by-day plan, a map of the stops and a budget breakdown — even without any API keys
                 (sample mode).
               </p>
-              <Button asChild size="lg" className="mt-2 h-11 px-5">
+              <Button asChild variant="outline" size="lg" className="mt-3 h-12 px-6">
                 <Link href="/plan" data-testid="empty-plan-link">
                   <Plus aria-hidden="true" /> Plan your first trip
                 </Link>
@@ -282,7 +286,7 @@ export function TripsListClient() {
             </div>
           </div>
         ) : (
-          <ul className="mt-7 grid gap-5 md:grid-cols-2" data-testid="trips-list">
+          <ul className="mt-9 grid gap-6 md:grid-cols-2" data-testid="trips-list">
             {trips.map((trip) => {
               const isSample = trip.source === "mock";
               const totalDays = trip.days.length;
@@ -290,15 +294,16 @@ export function TripsListClient() {
               return (
                 <li key={trip.id} className="min-w-0">
                   <Card
-                    className="h-full gap-0 rounded-2xl border border-border/80 py-0 paper-shadow"
+                    className="h-full gap-0 overflow-hidden rounded-2xl border border-border py-0 paper-shadow transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-foreground/20"
                     data-testid={`trip-card-${trip.id}`}
                   >
+                    <DestinationPhoto destination={trip.input.destination} variant="card" allowShuffle={false} />
                     <div className="flex h-full flex-col gap-4 p-5 sm:p-6">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isSample ? (
                           <Badge
                             variant="outline"
-                            className="h-auto gap-1.5 border-chart-2/50 bg-chart-2/10 px-2.5 py-1 text-[11px] font-medium text-foreground"
+                            className="h-auto gap-1.5 border-accent/70 bg-amber-soft/50 px-2.5 py-1 text-[11px] font-medium text-foreground"
                           >
                             <FlaskConical aria-hidden="true" /> Sample itinerary
                           </Badge>
@@ -329,25 +334,25 @@ export function TripsListClient() {
                         <h2 className="font-heading text-2xl font-semibold leading-snug text-balance">
                           <Link
                             href={`/trips/${trip.id}`}
-                            className="rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+                            className="rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-3 focus-visible:ring-ring"
                             data-testid="trip-card-title"
                           >
                             {trip.title}
                           </Link>
                         </h2>
-                        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
                           {trip.summary}
                         </p>
                       </div>
 
                       <dl className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                         <div className="inline-flex items-center gap-1.5">
-                          <MapPin className="size-3.5 text-chart-2" aria-hidden="true" />
+                          <MapPin className="size-3.5 text-primary" aria-hidden="true" />
                           <dt className="sr-only">Destination</dt>
                           <dd className="font-medium text-foreground">{trip.input.destination}</dd>
                         </div>
                         <div className="inline-flex items-center gap-1.5">
-                          <CalendarDays className="size-3.5 text-chart-2" aria-hidden="true" />
+                          <CalendarDays className="size-3.5 text-primary" aria-hidden="true" />
                           <dt className="sr-only">Dates</dt>
                           <dd>
                             {formatDateRange(trip.input.startDate, trip.input.endDate)} · {totalDays} day
@@ -355,7 +360,7 @@ export function TripsListClient() {
                           </dd>
                         </div>
                         <div className="inline-flex items-center gap-1.5">
-                          <Users className="size-3.5 text-chart-2" aria-hidden="true" />
+                          <Users className="size-3.5 text-primary" aria-hidden="true" />
                           <dt className="sr-only">Travellers</dt>
                           <dd>
                             {trip.input.travellers} traveller{trip.input.travellers === 1 ? "" : "s"}
@@ -365,25 +370,21 @@ export function TripsListClient() {
 
                       <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3 text-xs">
                         <div>
-                          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                            Estimated total
-                          </p>
-                          <p className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+                          <p className="eyebrow text-[10px] text-muted-foreground">Estimated total</p>
+                          <p className="mt-1 font-heading text-lg font-semibold text-foreground">
                             {formatInr(trip.budget.totalEstimatedCost)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                            Per person · {trip.input.travellers}
-                          </p>
-                          <p className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+                          <p className="eyebrow text-[10px] text-muted-foreground">Per person · {trip.input.travellers}</p>
+                          <p className="mt-1 font-heading text-lg font-semibold text-foreground">
                             {formatInr(trip.budget.perPersonCost)}
                           </p>
                         </div>
                       </div>
 
                       <div className="mt-auto flex flex-col gap-2 border-t border-border/70 pt-4">
-                        <Button asChild size="lg" className="h-10 w-full px-4">
+                        <Button asChild variant="outline" size="lg" className="h-10 w-full px-4">
                           <Link href={`/trips/${trip.id}`} data-testid="trip-open">
                             Open trip <ArrowRight aria-hidden="true" />
                           </Link>
@@ -498,15 +499,15 @@ function StateCard({
 }) {
   return (
     <div className="relative flex-1">
-      <div className="dotted-grid pointer-events-none absolute inset-0 -z-10 opacity-40" aria-hidden="true" />
+      <div className="atlas-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[360px] opacity-40" aria-hidden="true" />
       <div
-        className="mx-auto flex w-full max-w-lg flex-col items-center px-4 py-16 text-center sm:py-24"
+        className="container-page flex min-h-[60vh] flex-col items-center justify-center py-16 text-center sm:py-24"
         data-testid={testId}
       >
-        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">{icon}</span>
-        <h1 className="mt-5 font-heading text-3xl font-semibold">{title}</h1>
-        <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">{message}</p>
-        <div className="mt-7 flex flex-col gap-3 sm:flex-row">{actions}</div>
+        <span className="flex size-14 items-center justify-center rounded-full border border-border bg-card text-primary">{icon}</span>
+        <h1 className="type-h3 mt-6">{title}</h1>
+        <p className="measure mt-3 text-[15px] leading-relaxed text-muted-foreground">{message}</p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">{actions}</div>
       </div>
     </div>
   );
@@ -514,27 +515,27 @@ function StateCard({
 
 function TripsSkeleton({ label }: { label: string }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12" role="status" aria-live="polite" data-testid="trips-loading">
+    <div className="container-page py-10 sm:py-14" role="status" aria-live="polite" data-testid="trips-loading">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> {label}
       </div>
       <div className="mt-6 space-y-3" aria-hidden="true">
-        <div className="h-3 w-32 animate-pulse rounded-md bg-muted" />
-        <div className="h-10 w-52 animate-pulse rounded-lg bg-muted" />
-        <div className="h-4 w-full max-w-xl animate-pulse rounded-md bg-muted" />
+        <div className="skeleton h-3 w-32" />
+        <div className="skeleton h-11 w-56 rounded-lg" />
+        <div className="skeleton h-4 w-full max-w-xl" />
       </div>
-      <div className="mt-8 grid gap-5 md:grid-cols-2" aria-hidden="true">
+      <div className="mt-9 grid gap-6 md:grid-cols-2" aria-hidden="true">
         {[0, 1].map((index) => (
-          <div key={index} className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-card p-6">
+          <div key={index} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
             <div className="flex gap-2">
-              <div className="h-5 w-28 animate-pulse rounded-full bg-muted" />
-              <div className="h-5 w-32 animate-pulse rounded-full bg-muted" />
+              <div className="skeleton h-5 w-28 rounded-full" />
+              <div className="skeleton h-5 w-32 rounded-full" />
             </div>
-            <div className="h-7 w-3/4 animate-pulse rounded-md bg-muted" />
-            <div className="h-4 w-full animate-pulse rounded-md bg-muted" />
-            <div className="h-4 w-2/3 animate-pulse rounded-md bg-muted" />
-            <div className="h-16 w-full animate-pulse rounded-xl bg-muted" />
-            <div className="h-10 w-full animate-pulse rounded-lg bg-muted" />
+            <div className="skeleton h-7 w-3/4" />
+            <div className="skeleton h-4 w-full" />
+            <div className="skeleton h-4 w-2/3" />
+            <div className="skeleton h-16 w-full rounded-xl" />
+            <div className="skeleton h-10 w-full rounded-lg" />
           </div>
         ))}
       </div>
